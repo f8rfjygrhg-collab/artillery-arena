@@ -11,6 +11,10 @@ var rang = [0, 0]
 var bouton_pouvoir
 const Effets = preload("res://scripts/effets.gd")
 var effets
+static var reglages = {"carte": 0, "ia": 1, "bleu": 0, "orange": 1, "solo": false}
+static var rejouer = false
+const COULEURS = [Color("2f6bff"), Color("e0323c"), Color.WHITE, Color("222222"), Color("39d353"), Color("ffd23f")]
+const NOMS_COULEURS = ["bleu", "rouge", "blanc", "noir", "vert", "jaune"]
 var attente = true
 var solo = false
 var reflexion = 1.5
@@ -74,30 +78,74 @@ func _ready():
 	vent = randf_range(-80, 80)
 	menu()
 
-func menu():
+func ecran():
 	var couche = CanvasLayer.new()
 	couche.layer = 2
 	add_child(couche)
 	var fond = ColorRect.new()
-	fond.color = Color("14223c")
+	fond.color = Color(0.08, 0.13, 0.24, 0.92)
 	fond.size = Vector2(1280, 590)
 	couche.add_child(fond)
-	var titre = Label.new()
-	titre.text = "ARTILLERY ARENA"
-	titre.add_theme_font_size_override("font_size", 90)
-	titre.position = Vector2(220, 60)
-	fond.add_child(titre)
-	for m in [["2 JOUEURS", false, 250], ["SOLO contre l'IA", true, 390]]:
-		var b = bouton(fond, m[0], 440)
-		b.position.y = m[2]
-		b.size.x = 400
-		b.pressed.connect(commencer.bind(m[1], couche))
+	return couche
+
+func gros(parent, texte, x, y, largeur):
+	var b = bouton(parent, texte, x)
+	b.position.y = y
+	b.size.x = largeur
+	return b
+
+func titre(parent, texte):
+	var t = Label.new()
+	t.text = texte
+	t.size.x = 1280
+	t.position.y = 40
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 70)
+	parent.add_child(t)
+
+func menu():
+	var couche = ecran()
+	if rejouer:
+		rejouer = false
+		commencer.call_deferred(reglages.solo, couche)
+		return
+	var fond = couche.get_child(0)
+	titre(fond, "ARTILLERY ARENA")
+	var x = 30
+	for c in [["carte", "Carte : ", ["Toits", "Vieux-Port"]], ["ia", "IA : ", ["facile", "moyen", "difficile"]], ["bleu", "Bleus : ", NOMS_COULEURS], ["orange", "Orange : ", NOMS_COULEURS]]:
+		var b = gros(fond, c[1] + c[2][reglages[c[0]]], x, 200, 295)
+		b.add_theme_font_size_override("font_size", 26)
+		b.pressed.connect(cycler.bind(b, c[0], c[1], c[2]))
+		x += 308
+	gros(fond, "2 JOUEURS", 210, 390, 400).pressed.connect(commencer.bind(false, couche))
+	gros(fond, "SOLO contre l'IA", 670, 390, 400).pressed.connect(commencer.bind(true, couche))
+
+func cycler(b, cle, prefixe, noms):
+	reglages[cle] = (reglages[cle] + 1) % noms.size()
+	b.text = prefixe + noms[reglages[cle]]
 
 func commencer(mode, couche):
 	solo = mode
+	reglages.solo = mode
+	terrain.generer(reglages.carte)
+	for j in joueurs:
+		j.position.y = 200
+		j.couleur_basket = COULEURS[reglages.bleu if j.equipe == 0 else reglages.orange]
 	attente = false
 	couche.queue_free()
 	effets.son(660.0, 0.2, 0.0)
+
+func fin(texte):
+	var couche = ecran()
+	var fond = couche.get_child(0)
+	titre(fond, texte)
+	gros(fond, "REJOUER", 210, 300, 400).pressed.connect(recharger.bind(true))
+	gros(fond, "MENU", 670, 300, 400).pressed.connect(recharger.bind(false))
+	effets.son(520.0, 0.8, 0.0)
+
+func recharger(direct):
+	rejouer = direct
+	get_tree().reload_current_scene()
 
 func humain():
 	return not attente and not (solo and equipe == 1)
@@ -107,7 +155,7 @@ func ia():
 	var meilleur = Vector2(-300, -600)
 	var score = INF
 	arme = 0 if randf() < 0.7 else 2
-	for essai in 150:
+	for essai in [25, 90, 250][reglages.ia]:
 		var v = Vector2.from_angle(randf_range(-PI, 0)) * randf_range(250, 920)
 		var p = moi.position + Vector2(0, -60)
 		var w = v
@@ -124,7 +172,7 @@ func ia():
 				if d < score:
 					score = d
 					meilleur = v
-	visee = meilleur.rotated(randf_range(-0.06, 0.06)) / 4.2
+	visee = meilleur.rotated(randf_range(-1, 1) * [0.16, 0.07, 0.02][reglages.ia]) / 4.2
 	tirer()
 
 func creer(genre, camp, pos):
@@ -179,8 +227,6 @@ func bouton(ui, texte, x):
 
 func _unhandled_input(e):
 	if fini:
-		if e is InputEventMouseButton and e.pressed:
-			get_tree().reload_current_scene()
 		return
 	if tir or not humain():
 		return
@@ -200,6 +246,7 @@ func tirer():
 	lancer = visee * 4.2
 	restants = armes[arme][3]
 	effets.son(300.0, 0.25, 0.15)
+	joueurs[actif].t_tir = 0.4
 	projectile()
 
 func projectile():
@@ -311,12 +358,26 @@ func _process(delta):
 	if a == 0 or b == 0:
 		fini = true
 		var res = "Égalité" if a == b else "Victoire équipe " + ("BLEUE" if a > 0 else "ORANGE")
-		infos.text = res + " (touche l'écran pour rejouer)"
+		fin(res)
 	elif j.pv <= 0 and not tir:
 		suivant()
 	queue_redraw()
 
 func _draw():
+	if reglages.carte == 1:
+		draw_port()
+	else:
+		draw_ville()
+	if tir:
+		draw_circle(pos_obus, 9, armes[arme][5])
+	elif depart != null:
+		var p = joueurs[actif].position + Vector2(0, -60)
+		var v = visee * 4.2
+		for i in range(1, 9):
+			var t = i * 0.05
+			draw_circle(p + v * t + Vector2(vent * armes[arme][7], 700 * armes[arme][6]) * t * t / 2, 4, Color("ffd23f"))
+
+func draw_ville():
 	draw_circle(Vector2(1050, 220), 45, Color("ffe08a"))
 	draw_circle(Vector2(640, 760), 400, Color("8f8fae"))
 	draw_rect(Rect2(615, 290, 50, 90), Color("d8c7b0"))
@@ -329,11 +390,14 @@ func _draw():
 		for y in range(720 - h + 15, 690, 35):
 			for k in 3:
 				draw_rect(Rect2(x + 10 + k * 22, y, 10, 16), Color("5f6f92"))
-	if tir:
-		draw_circle(pos_obus, 9, armes[arme][5])
-	elif depart != null:
-		var p = joueurs[actif].position + Vector2(0, -60)
-		var v = visee * 4.2
-		for i in range(1, 9):
-			var t = i * 0.05
-			draw_circle(p + v * t + Vector2(vent * armes[arme][7], 700 * armes[arme][6]) * t * t / 2, 4, Color("ffd23f"))
+
+func draw_port():
+	draw_circle(Vector2(240, 220), 45, Color("ffe08a"))
+	draw_circle(Vector2(900, 720), 300, Color("9d9a8c"))
+	draw_rect(Rect2(875, 340, 50, 90), Color("d8c7b0"))
+	draw_circle(Vector2(900, 332), 10, Color("f2c14e"))
+	draw_rect(Rect2(0, 520, 1280, 200), Color("4d93c4"))
+	for i in 16:
+		var x = i * 82 + 20
+		draw_line(Vector2(x, 560), Vector2(x, 450 + i % 3 * 20), Color("eeeeee"), 3)
+		draw_rect(Rect2(x - 22, 556, 46, 12), Color("ffffff"))

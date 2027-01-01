@@ -6,14 +6,23 @@ var texture
 
 func _ready():
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for x in 320:
-		var haut = int((500.0 + sin(x * 0.035) * 70.0 + sin(x * 0.11) * 18.0) / CASE)
-		for y in range(haut, 172):
-			image.set_pixel(x, y, Color("d9b38c") if y < haut + 3 else Color("8a6a52"))
-	# plateformes
-	for r in [Rect2i(72, 95, 45, 7), Rect2i(203, 95, 45, 7), Rect2i(137, 70, 46, 7)]:
-		image.fill_rect(r, Color("9aa3ad"))
+	generer(0)
+
+func generer(carte):
+	image.fill(Color(0, 0, 0, 0))
+	if carte == 0:   # Les Toits
+		for t in [[5, 35, 120], [48, 34, 105], [87, 33, 125], [130, 60, 112], [204, 33, 128], [241, 36, 100], [285, 32, 118]]:
+			image.fill_rect(Rect2i(t[0], t[2], t[1], 172 - t[2]), Color("b5705a"))
+			image.fill_rect(Rect2i(t[0], t[2], t[1], 3), Color("e0a27c"))
+		image.fill_rect(Rect2i(137, 70, 46, 6), Color("9aa3ad"))
+	else:            # Le Vieux-Port
+		for r in [Rect2i(0, 115, 118, 57), Rect2i(202, 115, 118, 57)]:
+			image.fill_rect(r, Color("a99b8a"))
+			image.fill_rect(Rect2i(r.position.x, 115, 118, 3), Color("d8cbb5"))
+		for r in [Rect2i(128, 140, 28, 8), Rect2i(164, 140, 28, 8), Rect2i(140, 85, 40, 5)]:
+			image.fill_rect(r, Color("f1efe8"))
 	texture = ImageTexture.create_from_image(image)
+	queue_redraw()
 
 func plein(x, y):
 	if x < 0 or x >= 1280 or y < 0 or y >= 720:

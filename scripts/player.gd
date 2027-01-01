@@ -6,6 +6,9 @@ var pv = 100
 var vy = 0.0
 var vx = 0.0
 var regard = 1
+var couleur_basket = null
+var t_marche = 0.0
+var t_tir = 0.0
 var bouclier = false
 var pouvoir_utilise = false
 var leurre = false
@@ -25,6 +28,7 @@ func au_sol():
 
 func marcher(sens, delta):
 	regard = sens
+	t_marche = 0.15
 	var x = clamp(position.x + sens * 110 * delta, 10.0, 1270.0)
 	for monte in 15:
 		var y = position.y - monte
@@ -63,6 +67,8 @@ func _process(delta):
 	if position.y > 700:
 		pv = 0
 	t_perte -= delta
+	t_marche -= delta
+	t_tir -= delta
 	queue_redraw()
 
 func boite(x, y, l, h, c):
@@ -73,17 +79,24 @@ func _draw():
 	var haut = [Color("23232b"), Color("16161c"), Color("d9dbe0")][genre]
 	var bas = [Color("23232b"), Color("c9ccd3"), Color("b9bdc6")][genre]
 	var basket = [Color("2f6bff"), Color.WHITE, Color("e0323c")][genre]
+	if couleur_basket != null:
+		basket = couleur_basket
+	var pas = sin(Time.get_ticks_msec() * 0.018) * 4.0 if t_marche > 0 else 0.0
 	var peau = [Color("a86b45"), Color("8a5534"), Color("d39a72")][genre]
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(regard * 1.35, 1.35))
 	draw_circle(Vector2(0, 0), 15, Color("3aa0ff") if equipe == 0 else Color("ffb02e"))
-	boite(-9, -18, 7, 13, bas)
-	boite(2, -18, 7, 13, bas)
-	for bx in [-12, 1]:
+	boite(-9 + pas, -18, 7, 13, bas)
+	boite(2 - pas, -18, 7, 13, bas)
+	for bx in [-12 + pas, 1 - pas]:
 		boite(bx, -6, 12, 5, basket)
 		draw_rect(Rect2(bx, -2, 13, 2), Color.WHITE)
 	boite(-11, -36, 22, 19, haut)
 	draw_line(Vector2(-10, -35), Vector2(9, -19), Color("6b4a2b"), 3)
 	boite(-2, -23, 13, 8, Color("3a2a1c"))
+	if t_tir > 0:
+		var recul = t_tir * 12
+		boite(4 - recul, -34, 18, 6, haut)
+		boite(20 - recul, -38, 10, 10, Color("555a66"))
 	draw_circle(Vector2(1, -48), 13, Color("14141c"))
 	draw_circle(Vector2(1, -48), 11.5, peau)
 	draw_circle(Vector2(7, -49), 2, Color("14141c"))
