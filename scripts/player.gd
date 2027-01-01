@@ -13,12 +13,16 @@ func blesser(n):
 	t_perte = 1.5
 
 func au_sol():
-	return position.y >= terrain.hauteur(position.x) - 1
+	return terrain.plein(position.x, position.y + 2)
 
 func marcher(sens, delta):
 	var x = clamp(position.x + sens * 110 * delta, 10.0, 1270.0)
-	if terrain.hauteur(x) > position.y - 14:
-		position.x = x
+	# on grimpe les petites marches
+	for monte in 15:
+		var y = position.y - monte
+		if not terrain.plein(x, y) and not terrain.plein(x, y - 40):
+			position = Vector2(x, y)
+			return
 
 func sauter():
 	if au_sol():
@@ -27,11 +31,14 @@ func sauter():
 
 func _process(delta):
 	vy += 900 * delta
-	position.y += vy * delta
-	var h = terrain.hauteur(position.x)
-	if position.y >= h:
-		position.y = h
-		vy = 0.0
+	var dy = vy * delta
+	var n = max(1, ceili(abs(dy)))
+	for i in n:
+		var bloque = terrain.plein(position.x, position.y + 1) if dy > 0 else terrain.plein(position.x, position.y - 50)
+		if bloque:
+			vy = 0.0
+			break
+		position.y += dy / n
 	if position.y > 700:
 		pv = 0
 	t_perte -= delta

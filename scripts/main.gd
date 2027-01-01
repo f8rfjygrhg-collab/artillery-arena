@@ -102,10 +102,10 @@ func _process(delta):
 			for k in joueurs.size():
 				if k != actif and pos_obus.distance_to(joueurs[k].position + Vector2(0, -24)) < 20:
 					touche = true
-			if pos_obus.x < 0 or pos_obus.x > 1280:
+			if pos_obus.x < 0 or pos_obus.x > 1280 or pos_obus.y > 690:
 				suivant()
 				break
-			if touche or pos_obus.y >= terrain.hauteur(pos_obus.x):
+			if touche or terrain.plein(pos_obus.x, pos_obus.y):
 				exploser()
 				break
 	else:
