@@ -1,0 +1,42 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decompresser le projet
+        run: |
+          if [ -f artillery.zip ]; then
+            unzip -o artillery.zip && rm artillery.zip
+            git config user.name bot
+            git config user.email bot@users.noreply.github.com
+            git add -A && git commit -m "Projet" && git push
+          fi
+      - name: Installer Godot
+        run: |
+          URL=https://github.com/godotengine/godot/releases/download/4.8-stable
+          wget -q $URL/Godot_v4.8-stable_linux.x86_64.zip
+          wget -q $URL/Godot_v4.8-stable_export_templates.tpz
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip -d /tmp/godot
+          unzip -q Godot_v4.8-stable_export_templates.tpz -d /tmp/tpl
+          D=~/.local/share/godot/export_templates/4.8.stable
+          mkdir -p $D && mv /tmp/tpl/templates/* $D
+      - name: Fabriquer le jeu
+        run: |
+          G=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          mkdir build
+          $G --headless --import
+          $G --headless --export-release Web build/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
+      - uses: actions/deploy-pages@v4
