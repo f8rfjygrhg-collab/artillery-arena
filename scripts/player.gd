@@ -1,13 +1,21 @@
 extends Node2D
+var genre = 0   # 0 Technicien, 1 Boss, 2 Nerveux
+var equipe = 0
 var nom = ""
-var couleur = Color.WHITE
 var pv = 100
 var vy = 0.0
+var vx = 0.0
+var regard = 1
+var bouclier = false
+var pouvoir_utilise = false
+var leurre = false
 var terrain
 var perte = 0
 var t_perte = 0.0
 
 func blesser(n):
+	if bouclier:
+		n = int(n * 0.25)
 	pv = max(0, pv - n)
 	perte = n
 	t_perte = 1.5
@@ -16,8 +24,8 @@ func au_sol():
 	return terrain.plein(position.x, position.y + 2)
 
 func marcher(sens, delta):
+	regard = sens
 	var x = clamp(position.x + sens * 110 * delta, 10.0, 1270.0)
-	# on grimpe les petites marches
 	for monte in 15:
 		var y = position.y - monte
 		if not terrain.plein(x, y) and not terrain.plein(x, y - 40):
@@ -29,13 +37,26 @@ func sauter():
 		vy = -360.0
 		position.y -= 2
 
+func propulser():
+	vy = -620.0
+	vx = 200.0 * regard
+	position.y -= 4
+
 func _process(delta):
+	if pv <= 0:
+		visible = false
+		return
+	var x = clamp(position.x + vx * delta, 10.0, 1270.0)
+	if not terrain.plein(x, position.y - 10):
+		position.x = x
 	vy += 900 * delta
 	var dy = vy * delta
 	var n = max(1, ceili(abs(dy)))
 	for i in n:
 		var bloque = terrain.plein(position.x, position.y + 1) if dy > 0 else terrain.plein(position.x, position.y - 50)
 		if bloque:
+			if dy > 0:
+				vx = 0.0
 			vy = 0.0
 			break
 		position.y += dy / n
@@ -44,15 +65,46 @@ func _process(delta):
 	t_perte -= delta
 	queue_redraw()
 
+func boite(x, y, l, h, c):
+	draw_rect(Rect2(x - 1.5, y - 1.5, l + 3, h + 3), Color("14141c"))
+	draw_rect(Rect2(x, y, l, h), c)
+
 func _draw():
-	draw_rect(Rect2(-12, -36, 24, 30), couleur)
-	draw_circle(Vector2(0, -46), 11, Color("c68a62"))
-	draw_rect(Rect2(-14, -6, 12, 6), Color.WHITE)
-	draw_rect(Rect2(2, -6, 12, 6), Color.WHITE)
+	var haut = [Color("23232b"), Color("16161c"), Color("d9dbe0")][genre]
+	var bas = [Color("23232b"), Color("c9ccd3"), Color("b9bdc6")][genre]
+	var basket = [Color("2f6bff"), Color.WHITE, Color("e0323c")][genre]
+	var peau = [Color("a86b45"), Color("8a5534"), Color("d39a72")][genre]
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(regard, 1))
+	draw_circle(Vector2(0, 0), 15, Color("3aa0ff") if equipe == 0 else Color("ffb02e"))
+	boite(-9, -18, 7, 13, bas)
+	boite(2, -18, 7, 13, bas)
+	for bx in [-12, 1]:
+		boite(bx, -6, 12, 5, basket)
+		draw_rect(Rect2(bx, -2, 13, 2), Color.WHITE)
+	boite(-11, -36, 22, 19, haut)
+	draw_line(Vector2(-10, -35), Vector2(9, -19), Color("6b4a2b"), 3)
+	boite(-2, -23, 13, 8, Color("3a2a1c"))
+	draw_circle(Vector2(1, -48), 13, Color("14141c"))
+	draw_circle(Vector2(1, -48), 11.5, peau)
+	draw_circle(Vector2(7, -49), 2, Color("14141c"))
+	if genre == 0:
+		boite(-11, -62, 22, 8, Color("14141c"))
+		boite(-19, -57, 9, 3, Color("14141c"))
+	elif genre == 1:
+		for i in 5:
+			draw_circle(Vector2(-9 + i * 5, -59), 5, Color("1c130d"))
+		boite(0, -52, 14, 5, Color("0a0a0a"))
+	else:
+		draw_arc(Vector2(0, -48), 14, 1.6, 5.4, 16, haut, 7)
+		boite(-9, -62, 20, 7, Color("f2f2f2"))
+		boite(9, -57, 9, 3, Color("f2f2f2"))
+	draw_set_transform(Vector2.ZERO)
+	if bouclier:
+		draw_arc(Vector2(0, -30), 40, 0, TAU, 32, Color("4fc3ff"), 4)
 	var f = ThemeDB.fallback_font
-	draw_string(f, Vector2(-50, -80), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 100, 18)
-	draw_rect(Rect2(-32, -74, 64, 11), Color.BLACK)
+	draw_string(f, Vector2(-70, -82), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 140, 16)
+	draw_rect(Rect2(-32, -77, 64, 9), Color.BLACK)
 	var c = Color("3ddc5a") if pv > 50 else (Color("ffb02e") if pv > 25 else Color("ff3b30"))
-	draw_rect(Rect2(-30, -72, 60 * pv / 100.0, 7), c)
+	draw_rect(Rect2(-30, -75, 60 * pv / 100.0, 5), c)
 	if t_perte > 0:
 		draw_string(f, Vector2(-40, -130 + t_perte * 20), "-%d" % perte, HORIZONTAL_ALIGNMENT_CENTER, 80, 32, Color("ff3b30"))
