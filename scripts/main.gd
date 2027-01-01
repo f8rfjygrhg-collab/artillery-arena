@@ -15,6 +15,16 @@ var depart = null
 var visee = Vector2.ZERO
 var fini = false
 var infos
+# nom, rayon, dégâts, nombre de projectiles, rebond, couleur
+var armes = [
+	["Bombe Graffiti", 80.0, 55, 1, false, Color("ff2fa0")],
+	["Ballon Piégé", 60.0, 45, 1, true, Color.WHITE],
+	["Lance-Briques", 34.0, 22, 3, false, Color("b5482f")],
+]
+var arme = 0
+var restants = 0
+var meche = 0.0
+var lancer = Vector2.ZERO
 var gauche
 var droite
 
@@ -42,7 +52,16 @@ func _ready():
 	gauche = bouton(ui, "<", 20)
 	droite = bouton(ui, ">", 150)
 	bouton(ui, "SAUT", 1140).button_down.connect(func(): if not tir and not fini: joueurs[actif].sauter())
+	var choix = bouton(ui, armes[0][0], 960)
+	choix.position.y = 10
+	choix.size = Vector2(300, 70)
+	choix.button_down.connect(changer_arme.bind(choix))
 	vent = randf_range(-80, 80)
+
+func changer_arme(b):
+	if not tir and not fini:
+		arme = (arme + 1) % armes.size()
+		b.text = armes[arme][0]
 
 func bouton(ui, texte, x):
 	var b = Button.new()
@@ -73,16 +92,61 @@ func _unhandled_input(e):
 
 func tirer():
 	tir = true
+	lancer = visee * 4.2
+	restants = armes[arme][3]
+	projectile()
+
+func projectile():
+	restants -= 1
+	meche = 2.5
 	pos_obus = joueurs[actif].position + Vector2(0, -50)
-	vit_obus = visee * 4.2
+	vit_obus = lancer
+
+func fin_obus():
+	if restants > 0:
+		projectile()
+	else:
+		suivant()
 
 func exploser():
-	terrain.creuser(pos_obus, 55.0)
+	var r = armes[arme][1]
+	terrain.creuser(pos_obus, r)
 	for j in joueurs:
 		var d = pos_obus.distance_to(j.position + Vector2(0, -24))
-		if d < 90:
-			j.blesser(int(50 * (1 - d / 110)))
-	suivant()
+		if d < r + 35:
+			j.blesser(int(armes[arme][2] * (1 - d / (r + 55))))
+	fin_obus()
+
+func voler(dt):
+	vit_obus += Vector2(vent, 700) * dt
+	var p = pos_obus + vit_obus * dt
+	if p.x < 0 or p.x > 1280 or p.y > 690:
+		fin_obus()
+		return true
+	if armes[arme][4]:
+		meche -= dt
+		if terrain.plein(p.x, p.y):
+			var cx = terrain.plein(p.x, pos_obus.y)
+			var cy = terrain.plein(pos_obus.x, p.y)
+			if cx or not cy:
+				vit_obus.x *= -1
+			if cy or not cx:
+				vit_obus.y *= -1
+			vit_obus *= 0.65
+		else:
+			pos_obus = p
+		if meche <= 0:
+			exploser()
+			return true
+		return false
+	pos_obus = p
+	var touche = terrain.plein(p.x, p.y)
+	for k in joueurs.size():
+		if k != actif and p.distance_to(joueurs[k].position + Vector2(0, -24)) < 20:
+			touche = true
+	if touche:
+		exploser()
+	return touche
 
 func suivant():
 	tir = false
@@ -95,18 +159,8 @@ func _process(delta):
 	if fini:
 		return
 	if tir:
-		vit_obus += Vector2(vent, 700) * delta
 		for i in 4:
-			pos_obus += vit_obus * delta / 4
-			var touche = false
-			for k in joueurs.size():
-				if k != actif and pos_obus.distance_to(joueurs[k].position + Vector2(0, -24)) < 20:
-					touche = true
-			if pos_obus.x < 0 or pos_obus.x > 1280 or pos_obus.y > 690:
-				suivant()
-				break
-			if touche or terrain.plein(pos_obus.x, pos_obus.y):
-				exploser()
+			if voler(delta / 4):
 				break
 	else:
 		temps -= delta
@@ -127,7 +181,7 @@ func _process(delta):
 
 func _draw():
 	if tir:
-		draw_circle(pos_obus, 7, Color("ff4d4d"))
+		draw_circle(pos_obus, 9, armes[arme][5])
 	elif depart != null:
 		var p = joueurs[actif].position + Vector2(0, -50)
 		var v = visee * 4.2
