@@ -9,6 +9,11 @@ var leurres = []
 var equipe = 0
 var rang = [0, 0]
 var bouton_pouvoir
+const Effets = preload("res://scripts/effets.gd")
+var effets
+var attente = true
+var solo = false
+var reflexion = 1.5
 const NOMS = ["Technicien", "Boss", "Nerveux"]
 const POUVOIRS = ["LEURRE", "PROPULSEUR", "BOUCLIER"]
 var actif = 0
@@ -23,15 +28,19 @@ var fini = false
 var infos
 # nom, rayon, dégâts, nombre de projectiles, rebond, couleur
 var armes = [
-	["Bombe Graffiti", 80.0, 55, 1, false, Color("ff2fa0")],
-	["Ballon Piégé", 60.0, 45, 1, true, Color.WHITE],
-	["Lance-Briques", 34.0, 22, 3, false, Color("b5482f")],
+	# nom, rayon, dégâts, nombre, rebond, couleur, gravité, vent, creuse
+	["Bombe Graffiti", 80.0, 55, 1, false, Color("ff2fa0"), 1.0, 1.0, true],
+	["Ballon Piégé", 60.0, 45, 1, true, Color.WHITE, 1.0, 1.0, true],
+	["Lance-Briques", 34.0, 22, 3, false, Color("b5482f"), 1.0, 1.0, true],
+	["Drone Explosif", 55.0, 40, 1, false, Color("34e0d0"), 0.3, 0.0, true],
+	["Caisson", 120.0, 20, 1, false, Color("9b6bff"), 1.0, 1.0, false],
 ]
 var arme = 0
 var restants = 0
 var meche = 0.0
 var lancer = Vector2.ZERO
 var gauche
+var choix
 var droite
 
 func _ready():
@@ -44,6 +53,8 @@ func _ready():
 	for i in 6:
 		var x = [80, 260, 400, 880, 1020, 1200][i]
 		joueurs.append(creer(i % 3, int(i / 3), Vector2(x, 200)))
+	effets = Effets.new()
+	add_child(effets)
 	var ui = CanvasLayer.new()
 	add_child(ui)
 	infos = Label.new()
@@ -56,11 +67,65 @@ func _ready():
 	bouton_pouvoir = bouton(ui, "", 870)
 	bouton_pouvoir.size.x = 250
 	bouton_pouvoir.button_down.connect(pouvoir)
-	var choix = bouton(ui, armes[0][0], 960)
+	choix = bouton(ui, armes[0][0], 960)
 	choix.position.y = 10
 	choix.size = Vector2(300, 70)
 	choix.button_down.connect(changer_arme.bind(choix))
 	vent = randf_range(-80, 80)
+	menu()
+
+func menu():
+	var couche = CanvasLayer.new()
+	couche.layer = 2
+	add_child(couche)
+	var fond = ColorRect.new()
+	fond.color = Color("14223c")
+	fond.size = Vector2(1280, 590)
+	couche.add_child(fond)
+	var titre = Label.new()
+	titre.text = "ARTILLERY ARENA"
+	titre.add_theme_font_size_override("font_size", 90)
+	titre.position = Vector2(220, 60)
+	fond.add_child(titre)
+	for m in [["2 JOUEURS", false, 250], ["SOLO contre l'IA", true, 390]]:
+		var b = bouton(fond, m[0], 440)
+		b.position.y = m[2]
+		b.size.x = 400
+		b.pressed.connect(commencer.bind(m[1], couche))
+
+func commencer(mode, couche):
+	solo = mode
+	attente = false
+	couche.queue_free()
+	effets.son(660.0, 0.2, 0.0)
+
+func humain():
+	return not attente and not (solo and equipe == 1)
+
+func ia():
+	var moi = joueurs[actif]
+	var meilleur = Vector2(-300, -600)
+	var score = INF
+	arme = 0 if randf() < 0.7 else 2
+	for essai in 150:
+		var v = Vector2.from_angle(randf_range(-PI, 0)) * randf_range(250, 920)
+		var p = moi.position + Vector2(0, -60)
+		var w = v
+		for t in 200:
+			w += Vector2(vent, 700) * 0.02
+			p += w * 0.02
+			if p.y > 690 or p.x < 0 or p.x > 1280 or (t > 4 and terrain.plein(p.x, p.y)):
+				break
+		for j in joueurs:
+			if j.equipe == 0 and j.pv > 0:
+				var d = p.distance_to(j.position)
+				if p.distance_to(moi.position) < 130:
+					d += 1000
+				if d < score:
+					score = d
+					meilleur = v
+	visee = meilleur.rotated(randf_range(-0.06, 0.06)) / 4.2
+	tirer()
 
 func creer(genre, camp, pos):
 	var j = Joueur.new()
@@ -74,14 +139,16 @@ func creer(genre, camp, pos):
 	return j
 
 func sauter():
-	if not tir and not fini:
+	if humain() and not tir and not fini:
 		joueurs[actif].sauter()
+		effets.son(420.0, 0.12, 0.0)
 
 func pouvoir():
 	var j = joueurs[actif]
-	if tir or fini or j.pouvoir_utilise:
+	if not humain() or tir or fini or j.pouvoir_utilise:
 		return
 	j.pouvoir_utilise = true
+	effets.son(880.0, 0.3, 0.0)
 	if j.genre == 0:
 		var faux = creer(0, j.equipe, j.position)
 		faux.regard = j.regard
@@ -97,7 +164,7 @@ func vivants(camp):
 	return joueurs.filter(func(j): return j.equipe == camp and j.pv > 0).size()
 
 func changer_arme(b):
-	if not tir and not fini:
+	if humain() and not tir and not fini:
 		arme = (arme + 1) % armes.size()
 		b.text = armes[arme][0]
 
@@ -115,7 +182,7 @@ func _unhandled_input(e):
 		if e is InputEventMouseButton and e.pressed:
 			get_tree().reload_current_scene()
 		return
-	if tir:
+	if tir or not humain():
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -132,12 +199,13 @@ func tirer():
 	tir = true
 	lancer = visee * 4.2
 	restants = armes[arme][3]
+	effets.son(300.0, 0.25, 0.15)
 	projectile()
 
 func projectile():
 	restants -= 1
 	meche = 2.5
-	pos_obus = joueurs[actif].position + Vector2(0, -50)
+	pos_obus = joueurs[actif].position + Vector2(0, -60)
 	vit_obus = lancer
 
 func fin_obus():
@@ -148,7 +216,9 @@ func fin_obus():
 
 func exploser():
 	var r = armes[arme][1]
-	terrain.creuser(pos_obus, r)
+	if armes[arme][8]:
+		terrain.creuser(pos_obus, r)
+	effets.exploser(pos_obus, r, armes[arme][5])
 	for f in leurres.duplicate():
 		if pos_obus.distance_to(f.position + Vector2(0, -24)) < r + 35:
 			leurres.erase(f)
@@ -157,10 +227,18 @@ func exploser():
 		var d = pos_obus.distance_to(j.position + Vector2(0, -24))
 		if d < r + 35:
 			j.blesser(int(armes[arme][2] * (1 - d / (r + 55))))
+			if not armes[arme][8]:
+				j.vx = 260.0 if j.position.x > pos_obus.x else -260.0
+				j.vy = -380.0
+				j.position.y -= 4
 	fin_obus()
 
 func voler(dt):
-	vit_obus += Vector2(vent, 700) * dt
+	vit_obus += Vector2(vent * armes[arme][7], 700 * armes[arme][6]) * dt
+	if arme == 3:
+		for j in joueurs:
+			if j.equipe != equipe and j.pv > 0 and j.position.distance_to(pos_obus) < 220:
+				vit_obus += (j.position + Vector2(0, -30) - pos_obus).normalized() * 900 * dt
 	var p = pos_obus + vit_obus * dt
 	if p.x < 0 or p.x > 1280 or p.y > 690:
 		fin_obus()
@@ -184,7 +262,7 @@ func voler(dt):
 	pos_obus = p
 	var touche = terrain.plein(p.x, p.y)
 	for j in joueurs + leurres:
-		if j != joueurs[actif] and j.pv > 0 and p.distance_to(j.position + Vector2(0, -24)) < 22:
+		if j != joueurs[actif] and j.pv > 0 and p.distance_to(j.position + Vector2(0, -24)) < 28:
 			touche = true
 	if touche:
 		exploser()
@@ -201,15 +279,20 @@ func suivant():
 			break
 	joueurs[actif].bouclier = false
 	temps = 30.0
+	reflexion = 1.5
 	vent = randf_range(-80, 80)
 
 func _process(delta):
-	if fini:
+	if fini or attente:
 		return
 	if tir:
 		for i in 4:
 			if voler(delta / 4):
 				break
+	elif solo and equipe == 1:
+		reflexion -= delta
+		if reflexion <= 0:
+			ia()
 	else:
 		temps -= delta
 		if gauche.is_pressed():
@@ -221,6 +304,7 @@ func _process(delta):
 	var j = joueurs[actif]
 	infos.text = "Équipe %s : %s   Temps : %d   Vent : %d" % ["BLEUE" if equipe == 0 else "ORANGE", j.nom, ceil(temps), int(vent)]
 	bouton_pouvoir.text = POUVOIRS[j.genre]
+	choix.text = armes[arme][0]
 	bouton_pouvoir.disabled = j.pouvoir_utilise
 	var a = vivants(0)
 	var b = vivants(1)
@@ -248,8 +332,8 @@ func _draw():
 	if tir:
 		draw_circle(pos_obus, 9, armes[arme][5])
 	elif depart != null:
-		var p = joueurs[actif].position + Vector2(0, -50)
+		var p = joueurs[actif].position + Vector2(0, -60)
 		var v = visee * 4.2
 		for i in range(1, 9):
 			var t = i * 0.05
-			draw_circle(p + v * t + Vector2(vent, 700) * t * t / 2, 4, Color("ffd23f"))
+			draw_circle(p + v * t + Vector2(vent * armes[arme][7], 700 * armes[arme][6]) * t * t / 2, 4, Color("ffd23f"))

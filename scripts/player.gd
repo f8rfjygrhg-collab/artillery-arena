@@ -74,7 +74,7 @@ func _draw():
 	var bas = [Color("23232b"), Color("c9ccd3"), Color("b9bdc6")][genre]
 	var basket = [Color("2f6bff"), Color.WHITE, Color("e0323c")][genre]
 	var peau = [Color("a86b45"), Color("8a5534"), Color("d39a72")][genre]
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(regard, 1))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(regard * 1.35, 1.35))
 	draw_circle(Vector2(0, 0), 15, Color("3aa0ff") if equipe == 0 else Color("ffb02e"))
 	boite(-9, -18, 7, 13, bas)
 	boite(2, -18, 7, 13, bas)
@@ -100,11 +100,11 @@ func _draw():
 		boite(9, -57, 9, 3, Color("f2f2f2"))
 	draw_set_transform(Vector2.ZERO)
 	if bouclier:
-		draw_arc(Vector2(0, -30), 40, 0, TAU, 32, Color("4fc3ff"), 4)
+		draw_arc(Vector2(0, -40), 50, 0, TAU, 32, Color("4fc3ff"), 4)
 	var f = ThemeDB.fallback_font
-	draw_string(f, Vector2(-70, -82), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 140, 16)
-	draw_rect(Rect2(-32, -77, 64, 9), Color.BLACK)
+	draw_string(f, Vector2(-70, -100), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 140, 16)
+	draw_rect(Rect2(-32, -95, 64, 9), Color.BLACK)
 	var c = Color("3ddc5a") if pv > 50 else (Color("ffb02e") if pv > 25 else Color("ff3b30"))
-	draw_rect(Rect2(-30, -75, 60 * pv / 100.0, 5), c)
+	draw_rect(Rect2(-30, -93, 60 * pv / 100.0, 5), c)
 	if t_perte > 0:
 		draw_string(f, Vector2(-40, -130 + t_perte * 20), "-%d" % perte, HORIZONTAL_ALIGNMENT_CENTER, 80, 32, Color("ff3b30"))
