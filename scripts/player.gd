@@ -4,6 +4,13 @@ var couleur = Color.WHITE
 var pv = 100
 var vy = 0.0
 var terrain
+var perte = 0
+var t_perte = 0.0
+
+func blesser(n):
+	pv = max(0, pv - n)
+	perte = n
+	t_perte = 1.5
 
 func au_sol():
 	return position.y >= terrain.hauteur(position.x) - 1
@@ -27,6 +34,7 @@ func _process(delta):
 		vy = 0.0
 	if position.y > 700:
 		pv = 0
+	t_perte -= delta
 	queue_redraw()
 
 func _draw():
@@ -34,4 +42,10 @@ func _draw():
 	draw_circle(Vector2(0, -46), 11, Color("c68a62"))
 	draw_rect(Rect2(-14, -6, 12, 6), Color.WHITE)
 	draw_rect(Rect2(2, -6, 12, 6), Color.WHITE)
-	draw_string(ThemeDB.fallback_font, Vector2(-40, -66), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 80, 18)
+	var f = ThemeDB.fallback_font
+	draw_string(f, Vector2(-50, -80), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 100, 18)
+	draw_rect(Rect2(-32, -74, 64, 11), Color.BLACK)
+	var c = Color("3ddc5a") if pv > 50 else (Color("ffb02e") if pv > 25 else Color("ff3b30"))
+	draw_rect(Rect2(-30, -72, 60 * pv / 100.0, 7), c)
+	if t_perte > 0:
+		draw_string(f, Vector2(-40, -130 + t_perte * 20), "-%d" % perte, HORIZONTAL_ALIGNMENT_CENTER, 80, 32, Color("ff3b30"))

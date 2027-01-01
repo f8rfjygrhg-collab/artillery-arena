@@ -20,6 +20,9 @@ var droite
 
 func _ready():
 	RenderingServer.set_default_clear_color(Color("7db7e8"))
+	var cam = Camera2D.new()
+	cam.position = Vector2(640, 425)
+	add_child(cam)
 	terrain = Terrain.new()
 	add_child(terrain)
 	for d in [["Technicien", Color("222222"), 180], ["Nerveux", Color("bbbbbb"), 1100]]:
@@ -44,7 +47,7 @@ func _ready():
 func bouton(ui, texte, x):
 	var b = Button.new()
 	b.text = texte
-	b.position = Vector2(x, 600)
+	b.position = Vector2(x, 470)
 	b.size = Vector2(120, 100)
 	b.add_theme_font_size_override("font_size", 34)
 	ui.add_child(b)
@@ -78,7 +81,7 @@ func exploser():
 	for j in joueurs:
 		var d = pos_obus.distance_to(j.position + Vector2(0, -24))
 		if d < 90:
-			j.pv = max(0, j.pv - int(50 * (1 - d / 110)))
+			j.blesser(int(50 * (1 - d / 110)))
 	suivant()
 
 func suivant():
@@ -92,7 +95,7 @@ func _process(delta):
 	if fini:
 		return
 	if tir:
-		vit_obus += Vector2(vent, 700) * delta / 4
+		vit_obus += Vector2(vent, 700) * delta
 		for i in 4:
 			pos_obus += vit_obus * delta / 4
 			var touche = false
@@ -127,4 +130,7 @@ func _draw():
 		draw_circle(pos_obus, 7, Color("ff4d4d"))
 	elif depart != null:
 		var p = joueurs[actif].position + Vector2(0, -50)
-		draw_line(p, p + visee * 0.7, Color("ffd23f"), 5)
+		var v = visee * 4.2
+		for i in range(1, 9):
+			var t = i * 0.05
+			draw_circle(p + v * t + Vector2(vent, 700) * t * t / 2, 4, Color("ffd23f"))
