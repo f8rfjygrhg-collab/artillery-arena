@@ -11,6 +11,7 @@ var t_marche = 0.0
 var t_tir = 0.0
 var allure = 0.0
 var sauts = 0
+var message = ""
 var bouclier = false
 var pouvoir_utilise = false
 var leurre = false
@@ -22,7 +23,18 @@ func blesser(n):
 	if bouclier:
 		n = int(n * 0.25)
 	pv = max(0, pv - n)
-	perte = n
+	message = "-%d" % n
+	t_perte = 1.5
+
+func corps():
+	return Rect2(position + Vector2(-19, -88), Vector2(38, 92))
+
+func distance(p):
+	var c = corps()
+	return p.distance_to(p.clamp(c.position, c.end))
+
+func annoncer(texte):
+	message = texte
 	t_perte = 1.5
 
 func au_sol():
@@ -129,4 +141,4 @@ func _draw():
 	var c = Color("3ddc5a") if pv > 50 else (Color("ffb02e") if pv > 25 else Color("ff3b30"))
 	draw_rect(Rect2(-30, -93, 60 * pv / 100.0, 5), c)
 	if t_perte > 0:
-		draw_string(f, Vector2(-40, -130 + t_perte * 20), "-%d" % perte, HORIZONTAL_ALIGNMENT_CENTER, 80, 32, Color("ff3b30"))
+		draw_string(f, Vector2(-40, -130 + t_perte * 20), message, HORIZONTAL_ALIGNMENT_CENTER, 80, 28, Color("ff3b30") if message.begins_with("-") else Color("1f9d45"))

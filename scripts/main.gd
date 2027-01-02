@@ -11,10 +11,14 @@ var rang = [0, 0]
 var bouton_pouvoir
 const Effets = preload("res://scripts/effets.gd")
 var effets
+const Manette = preload("res://scripts/manette.gd")
+var manette
+var joy_id = -1
+var vise_id = -1
 var ecran_l = Vector2(1280, 590)
 var vue = Vector2(640, 425)
 var zoom = 1.0
-var pince = 1.4
+var pince = 1.15
 var libre = false
 var doigts = {}
 var barils = []
@@ -89,6 +93,10 @@ func _ready():
 	vent = randf_range(-80, 80)
 	son_b = gros(ui, "SON", 840, 10, 110)
 	son_b.pressed.connect(couper)
+	manette = Manette.new()
+	saut.get_parent().add_child(manette)
+	gauche.visible = false
+	droite.visible = false
 	var sauvegarde = ConfigFile.new()
 	if sauvegarde.load("user://save.cfg") == OK:
 		xp = sauvegarde.get_value("joueur", "xp", 0)
@@ -128,9 +136,9 @@ func camera(delta):
 	var mini = max(ecran_l.x / 1280.0, ecran_l.y / 590.0)
 	var z = mini
 	if not attente and not fini:
-		z = mini * pince
+		z = mini if depart != null or tir else mini * pince
 		if not libre:
-			var cible = pos_obus if tir else joueurs[actif].position
+			var cible = joueurs[actif].position
 			vue = vue.lerp(cible, min(1.0, delta * 5))
 	zoom = lerp(zoom, z, min(1.0, delta * 5))
 	zoom = max(zoom, mini)
@@ -164,8 +172,13 @@ func maj_caisses(delta):
 		caisses[i] = c
 		var prise = c.y > 700
 		for j in joueurs:
-			if not prise and j.pv > 0 and j.position.distance_to(c) < 34:
-				j.pv = min(100, j.pv + 30)
+			if not prise and j.pv > 0 and j.distance(c) < 24:
+				if j.pouvoir_utilise and j.pv > 70:
+					j.pouvoir_utilise = false
+					j.annoncer("POUVOIR !")
+				else:
+					j.pv = min(100, j.pv + 30)
+					j.annoncer("+30")
 				effets.son(990.0, 0.3, 0.0)
 				prise = true
 		if prise:
@@ -232,7 +245,7 @@ func commencer(mode, couche):
 		for i in n_equipe:
 			var x = 200 + i * 220 if camp == 0 else 1080 - i * 220
 			joueurs.append(creer((reglages["p%d" % camp] + i) % 3, camp, Vector2(x, 200)))
-	barils = [Vector2(520, 200), Vector2(640, 200), Vector2(760, 200)]
+	caisses = [Vector2(520, 200), Vector2(640, 150), Vector2(760, 200)]
 	solo = mode
 	reglages.solo = mode
 	terrain.generer(reglages.carte)
@@ -347,31 +360,56 @@ func _unhandled_input(e):
 	if e is InputEventScreenTouch:
 		if not e.pressed:
 			doigts.erase(e.index)
-			if depart != null and visee.length() > 30 and humain() and not tir:
-				tirer()
-			depart = null
+			if e.index == joy_id:
+				joy_id = -1
+				manette.tenu = false
+			if e.index == vise_id:
+				vise_id = -1
+				if depart != null and visee.length() > 30 and humain() and not tir:
+					tirer()
+				depart = null
 			return
-		for b in [gauche, droite, saut, bouton_pouvoir, choix, son_b]:
+		# le premier doigt active les boutons tout seul, pas les suivants
+		for b in [saut, bouton_pouvoir, choix, son_b]:
 			if b.get_global_rect().has_point(e.position):
+				if e.index > 0:
+					if b == saut:
+						sauter()
+					elif b == bouton_pouvoir:
+						pouvoir()
+					elif b == choix:
+						changer_arme(choix)
 				return
-		doigts[e.index] = e.position
 		var monde = get_viewport().canvas_transform.affine_inverse() * e.position
-		if doigts.size() > 1:
-			depart = null
-		elif humain() and not tir and monde.distance_to(joueurs[actif].position + Vector2(0, -35)) < 80:
+		if humain() and not tir and vise_id < 0 and joueurs[actif].distance(monde) < 40:
+			vise_id = e.index
 			depart = e.position
 			visee = Vector2.ZERO
-	elif e is InputEventScreenDrag and doigts.has(e.index):
-		var avant = doigts[e.index]
-		doigts[e.index] = e.position
-		if doigts.size() == 2:
-			var autre = doigts.values()[0] if doigts.keys()[0] != e.index else doigts.values()[1]
-			pince = clamp(pince * e.position.distance_to(autre) / max(1.0, avant.distance_to(autre)), 1.0, 2.2)
-		elif depart != null:
-			visee = (depart - e.position).limit_length(220)
+		elif joy_id < 0 and doigts.is_empty():
+			joy_id = e.index
+			manette.poser(e.position)
 		else:
-			libre = true
-			vue -= (e.position - avant) / zoom
+			# deux doigts posés ensemble : zoom et déplacement de la carte
+			if joy_id >= 0 and manette.centre.distance_to(manette.doigt) < 25:
+				doigts[joy_id] = manette.doigt
+				joy_id = -1
+				manette.tenu = false
+			doigts[e.index] = e.position
+	elif e is InputEventScreenDrag:
+		if e.index == joy_id:
+			manette.bouger(e.position)
+		elif e.index == vise_id:
+			visee = (depart - e.position).limit_length(220)
+		elif doigts.has(e.index):
+			var avant = doigts[e.index]
+			doigts[e.index] = e.position
+			if doigts.size() == 2:
+				for k in doigts:
+					if k != e.index:
+						var ecart = max(1.0, avant.distance_to(doigts[k]))
+						pince = clamp(pince * e.position.distance_to(doigts[k]) / ecart, 1.0, 2.0)
+				libre = true
+				vue -= (e.position - avant) / (2 * zoom)
 
 func tirer():
 	tir = true
@@ -402,19 +440,28 @@ func exploser():
 	else:
 		effets.exploser(pos_obus, r, armes[arme][5])
 	for f in leurres.duplicate():
-		if pos_obus.distance_to(f.position + Vector2(0, -24)) < r + 35:
+		if f.distance(pos_obus) < r:
 			leurres.erase(f)
 			f.queue_free()
 	for j in joueurs:
-		var d = pos_obus.distance_to(j.position + Vector2(0, -24))
-		if d < r + 35 and armes[arme][2] > 0:
-			j.blesser(int(armes[arme][2] * (1 - d / (r + 55))))
+		var d = j.distance(pos_obus)
+		if d < r and armes[arme][2] > 0:
+			j.blesser(int(armes[arme][2] * (1 - d / (r * 1.5))))
 			if not armes[arme][8]:
 				j.vx = 260.0 if j.position.x > pos_obus.x else -260.0
 				j.vy = -380.0
 				j.position.y -= 4
 	toucher_barils(pos_obus, r)
 	fin_obus()
+
+func touche_quelquun(p):
+	for j in joueurs + leurres:
+		# on ignore le tireur et les leurres de sa propre équipe
+		if j == joueurs[actif] or j.pv <= 0 or (j.leurre and j.equipe == equipe):
+			continue
+		if j.corps().grow(6).has_point(p):
+			return true
+	return false
 
 func voler(dt):
 	vit_obus += Vector2(vent * armes[arme][7], 700 * armes[arme][6]) * dt
@@ -428,6 +475,10 @@ func voler(dt):
 		return true
 	if armes[arme][4]:
 		meche -= dt
+		if touche_quelquun(p):
+			pos_obus = p
+			exploser()
+			return true
 		if terrain.plein(p.x, p.y):
 			var cx = terrain.plein(p.x, pos_obus.y)
 			var cy = terrain.plein(pos_obus.x, p.y)
@@ -443,10 +494,7 @@ func voler(dt):
 			return true
 		return false
 	pos_obus = p
-	var touche = terrain.plein(p.x, p.y)
-	for j in joueurs + leurres:
-		if j != joueurs[actif] and j.pv > 0 and p.distance_to(j.position + Vector2(0, -24)) < 28:
-			touche = true
+	var touche = terrain.plein(p.x, p.y) or touche_quelquun(p)
 	if touche:
 		exploser()
 	return touche
@@ -464,19 +512,27 @@ func suivant():
 	temps = 30.0
 	reflexion = 1.5
 	libre = false
+	joy_id = -1
+	vise_id = -1
+	manette.tenu = false
 	effets.tour()
 	tours += 1
-	if tours % 3 == 0:
+	if tours % 2 == 0:
 		caisses.append(Vector2(randf_range(100, 1180), 150))
 	vent = randf_range(-80, 80)
 
 func _process(delta):
 	camera(delta)
+	manette.visible = humain() and not fini
+	if not manette.tenu:
+		manette.centre = Vector2(190, ecran_l.y - 150)
+		manette.doigt = manette.centre
+	manette.queue_redraw()
 	if fini or attente:
 		return
 	maj_caisses(delta)
-	if gauche.is_pressed() or droite.is_pressed():
-		libre = false
+	for f in leurres:
+		f.modulate.a = 0.45 if f.equipe == equipe else 1.0
 	if tir:
 		for i in 4:
 			if voler(delta / 4):
@@ -487,10 +543,10 @@ func _process(delta):
 			ia()
 	else:
 		temps -= delta
-		if gauche.is_pressed():
-			joueurs[actif].marcher(-1, delta)
-		if droite.is_pressed():
-			joueurs[actif].marcher(1, delta)
+		var x = manette.axe()
+		if abs(x) > 0.18:
+			libre = false
+			joueurs[actif].marcher(sign(x), delta * abs(x))
 		if temps <= 0:
 			suivant()
 	var j = joueurs[actif]
@@ -520,9 +576,12 @@ func _draw():
 		draw_rect(Rect2(b.x - 10, b.y - 19, 20, 28), Color("ff3b30"))
 		draw_rect(Rect2(b.x - 10, b.y - 8, 20, 6), Color("ffd23f"))
 	for c in caisses:
-		draw_rect(Rect2(c.x - 12, c.y - 14, 24, 24), Color.WHITE)
-		draw_rect(Rect2(c.x - 3, c.y - 11, 6, 18), Color("e0323c"))
-		draw_rect(Rect2(c.x - 9, c.y - 5, 18, 6), Color("e0323c"))
+		draw_rect(Rect2(c.x - 17, c.y - 24, 34, 34), Color("14141c"))
+		draw_rect(Rect2(c.x - 14, c.y - 21, 28, 28), Color("8e44ff"))
+		draw_rect(Rect2(c.x - 3, c.y - 21, 6, 28), Color("ffd23f"))
+		draw_rect(Rect2(c.x - 14, c.y - 10, 28, 6), Color("ffd23f"))
+		draw_circle(Vector2(c.x - 6, c.y - 26), 6, Color("ffd23f"))
+		draw_circle(Vector2(c.x + 6, c.y - 26), 6, Color("ffd23f"))
 	if tir:
 		draw_circle(pos_obus, 9, armes[arme][5])
 	elif depart != null:
