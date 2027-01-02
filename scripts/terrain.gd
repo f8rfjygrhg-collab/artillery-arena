@@ -14,13 +14,18 @@ func generer(carte):
 		for t in [[5, 35, 120], [48, 34, 105], [87, 33, 125], [130, 60, 112], [204, 33, 128], [241, 36, 100], [285, 32, 118]]:
 			image.fill_rect(Rect2i(t[0], t[2], t[1], 172 - t[2]), Color("b5705a"))
 			image.fill_rect(Rect2i(t[0], t[2], t[1], 3), Color("e0a27c"))
-		image.fill_rect(Rect2i(137, 70, 46, 6), Color("9aa3ad"))
+		for r in [Rect2i(38, 120, 12, 3), Rect2i(118, 125, 14, 3), Rect2i(188, 128, 18, 3), Rect2i(275, 118, 12, 3), Rect2i(137, 70, 46, 6)]:
+			image.fill_rect(r, Color("ffc44d"))
 	elif carte == 1:  # Le Vieux-Port
 		for r in [Rect2i(0, 115, 118, 57), Rect2i(202, 115, 118, 57)]:
-			image.fill_rect(r, Color("a99b8a"))
-			image.fill_rect(Rect2i(r.position.x, 115, 118, 3), Color("d8cbb5"))
-		for r in [Rect2i(128, 140, 28, 8), Rect2i(164, 140, 28, 8), Rect2i(140, 85, 40, 5)]:
-			image.fill_rect(r, Color("f1efe8"))
+			image.fill_rect(r, Color("f0a35e"))
+			image.fill_rect(Rect2i(r.position.x, 115, 118, 4), Color("6fe06a"))
+			image.fill_rect(Rect2i(r.position.x, 119, 118, 2), Color("23233a"))
+		image.fill_rect(Rect2i(116, 118, 88, 7), Color("c9722f"))
+		image.fill_rect(Rect2i(116, 118, 88, 2), Color("ffd27a"))
+		for r in [Rect2i(60, 88, 32, 6), Rect2i(228, 88, 32, 6), Rect2i(140, 80, 40, 6)]:
+			image.fill_rect(r, Color("ff5d73"))
+			image.fill_rect(Rect2i(r.position.x, r.position.y, r.size.x, 2), Color.WHITE)
 	else:            # Le City Stade
 		image.fill_rect(Rect2i(0, 135, 320, 37), Color("3f7d5a"))
 		image.fill_rect(Rect2i(0, 135, 320, 3), Color("e8e8e8"))

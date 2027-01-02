@@ -9,6 +9,8 @@ var regard = 1
 var couleur_basket = null
 var t_marche = 0.0
 var t_tir = 0.0
+var allure = 0.0
+var sauts = 0
 var bouclier = false
 var pouvoir_utilise = false
 var leurre = false
@@ -29,8 +31,9 @@ func au_sol():
 func marcher(sens, delta):
 	regard = sens
 	t_marche = 0.15
-	var x = clamp(position.x + sens * 110 * delta, 10.0, 1270.0)
-	for monte in 15:
+	allure = min(190.0, max(allure, 80.0) + 500 * delta)
+	var x = clamp(position.x + sens * allure * delta, 10.0, 1270.0)
+	for monte in 27:
 		var y = position.y - monte
 		if not terrain.plein(x, y) and not terrain.plein(x, y - 40):
 			position = Vector2(x, y)
@@ -38,8 +41,12 @@ func marcher(sens, delta):
 
 func sauter():
 	if au_sol():
-		vy = -360.0
-		position.y -= 2
+		sauts = 0
+	if sauts < 2:
+		sauts += 1
+		vy = -420.0
+		vx = 170.0 * regard
+		position.y -= 3
 
 func propulser():
 	vy = -620.0
@@ -68,6 +75,8 @@ func _process(delta):
 		pv = 0
 	t_perte -= delta
 	t_marche -= delta
+	if t_marche <= 0:
+		allure = 0.0
 	t_tir -= delta
 	queue_redraw()
 

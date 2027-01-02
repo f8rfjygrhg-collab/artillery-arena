@@ -11,12 +11,22 @@ var rang = [0, 0]
 var bouton_pouvoir
 const Effets = preload("res://scripts/effets.gd")
 var effets
+var ecran_l = Vector2(1280, 590)
+var vue = Vector2(640, 425)
+var zoom = 1.0
+var pince = 1.4
+var libre = false
+var doigts = {}
+var barils = []
+var saut
+var son_b
+var n_equipe = 1
 var cam
 var zoom_actif = true
 var caisses = []
 var tours = 0
 var xp = 0
-static var reglages = {"carte": 0, "ia": 1, "bleu": 0, "orange": 1, "solo": false}
+static var reglages = {"carte": 0, "ia": 1, "format": 0, "p0": 0, "p1": 2, "bleu": 0, "orange": 1, "solo": false}
 static var rejouer = false
 const COULEURS = [Color("2f6bff"), Color("e0323c"), Color.WHITE, Color("222222"), Color("39d353"), Color("ffd23f")]
 const NOMS_COULEURS = ["bleu", "rouge", "blanc", "noir", "vert", "jaune"]
@@ -55,14 +65,8 @@ var droite
 
 func _ready():
 	RenderingServer.set_default_clear_color(Color("7db7e8"))
-	cam = Camera2D.new()
-	cam.position = Vector2(640, 425)
-	add_child(cam)
 	terrain = Terrain.new()
 	add_child(terrain)
-	for i in 6:
-		var x = [80, 260, 400, 880, 1020, 1200][i]
-		joueurs.append(creer(i % 3, int(i / 3), Vector2(x, 200)))
 	effets = Effets.new()
 	add_child(effets)
 	var ui = CanvasLayer.new()
@@ -73,7 +77,8 @@ func _ready():
 	ui.add_child(infos)
 	gauche = bouton(ui, "<", 20)
 	droite = bouton(ui, ">", 150)
-	bouton(ui, "SAUT", 1140).button_down.connect(sauter)
+	saut = bouton(ui, "SAUT", 1140)
+	saut.button_down.connect(sauter)
 	bouton_pouvoir = bouton(ui, "", 870)
 	bouton_pouvoir.size.x = 250
 	bouton_pouvoir.button_down.connect(pouvoir)
@@ -82,8 +87,8 @@ func _ready():
 	choix.size = Vector2(300, 70)
 	choix.button_down.connect(changer_arme.bind(choix))
 	vent = randf_range(-80, 80)
-	gros(ui, "ZOOM", 720, 10, 110).pressed.connect(func(): zoom_actif = not zoom_actif)
-	gros(ui, "SON", 840, 10, 110).pressed.connect(couper)
+	son_b = gros(ui, "SON", 840, 10, 110)
+	son_b.pressed.connect(couper)
 	var sauvegarde = ConfigFile.new()
 	if sauvegarde.load("user://save.cfg") == OK:
 		xp = sauvegarde.get_value("joueur", "xp", 0)
@@ -99,18 +104,59 @@ func gagner(points):
 	sauvegarde.set_value("joueur", "xp", xp)
 	sauvegarde.save("user://save.cfg")
 
+func placer():
+	var v = get_viewport().get_visible_rect().size
+	if v.y > v.x:   # iPhone debout : on tourne le jeu
+		var k = v.y / 1280.0
+		get_viewport().global_canvas_transform = Transform2D(PI / 2, Vector2(k, k), 0.0, Vector2(v.x, 0))
+		ecran_l = Vector2(1280, v.x / k)
+	else:
+		get_viewport().global_canvas_transform = Transform2D.IDENTITY
+		ecran_l = v
+	var bas = ecran_l.y - 135
+	gauche.position = Vector2(40, bas)
+	droite.position = Vector2(200, bas)
+	saut.position = Vector2(ecran_l.x - 180, bas)
+	bouton_pouvoir.position = Vector2(ecran_l.x - 450, bas)
+	choix.position = Vector2(ecran_l.x - 320, 10)
+	son_b.position = Vector2(ecran_l.x - 450, 10)
+	for b in [gauche, droite, saut]:
+		b.size = Vector2(140, 115)
+
 func camera(delta):
-	var z = 1.4 if zoom_actif and depart == null and not attente and not fini else 1.0
-	cam.zoom = cam.zoom.lerp(Vector2(z, z), min(1.0, delta * 4))
-	var cible = Vector2(640, 425)
-	if z > 1.0:
-		cible = pos_obus if tir else joueurs[actif].position
-	var demi = Vector2(640, 295) / cam.zoom.x
-	cible.x = clamp(cible.x, demi.x, 1280 - demi.x)
-	cible.y = clamp(cible.y, 130 + demi.y, max(130 + demi.y, 720 - demi.y))
-	cam.position = cam.position.lerp(cible, min(1.0, delta * 5))
+	placer()
+	var mini = max(ecran_l.x / 1280.0, ecran_l.y / 590.0)
+	var z = mini
+	if not attente and not fini:
+		z = mini * pince
+		if not libre:
+			var cible = pos_obus if tir else joueurs[actif].position
+			vue = vue.lerp(cible, min(1.0, delta * 5))
+	zoom = lerp(zoom, z, min(1.0, delta * 5))
+	zoom = max(zoom, mini)
+	var demi = ecran_l / (2 * zoom)
+	vue.x = clamp(vue.x, demi.x, max(demi.x, 1280 - demi.x))
+	vue.y = clamp(vue.y, 130 + demi.y, max(130 + demi.y, 720 - demi.y))
+	get_viewport().canvas_transform = Transform2D(0.0, Vector2(zoom, zoom), 0.0, ecran_l / 2 - vue * zoom)
+
+func boum(pos, r, degats):
+	terrain.creuser(pos, r)
+	effets.exploser(pos, r, Color("ff8a1f"))
+	for j in joueurs:
+		if j.pv > 0 and pos.distance_to(j.position) < r + 35:
+			j.blesser(degats)
+	toucher_barils(pos, r)
+
+func toucher_barils(pos, r):
+	for b in barils.duplicate():
+		if b in barils and pos.distance_to(b) < r + 20:
+			barils.erase(b)
+			boum(b, 70.0, 30)
 
 func maj_caisses(delta):
+	for i in barils.size():
+		if not terrain.plein(barils[i].x, barils[i].y + 12) and barils[i].y < 760:
+			barils[i].y += 200 * delta
 	for i in range(caisses.size() - 1, -1, -1):
 		var c = caisses[i]
 		if not terrain.plein(c.x, c.y + 10):
@@ -164,11 +210,15 @@ func menu():
 	t.add_theme_font_size_override("font_size", 26)
 	var nb = 3 + int(xp >= 100) + int(xp >= 300) + int(xp >= 600)
 	var x = 30
-	for c in [["carte", "Carte : ", ["Toits", "Vieux-Port", "City Stade"]], ["ia", "IA : ", ["facile", "moyen", "difficile"]], ["bleu", "Bleus : ", NOMS_COULEURS.slice(0, nb)], ["orange", "Orange : ", NOMS_COULEURS.slice(0, nb)]]:
-		var b = gros(fond, c[1] + c[2][reglages[c[0]]], x, 200, 295)
+	var y = 165
+	for c in [["format", "Format : ", ["1 contre 1", "2 contre 2"]], ["p0", "Bleu : ", NOMS], ["p1", "Orange : ", NOMS], ["carte", "Carte : ", ["Toits", "Vieux-Port", "City Stade"]], ["ia", "IA : ", ["facile", "moyen", "difficile"]], ["bleu", "Bleus : ", NOMS_COULEURS.slice(0, nb)], ["orange", "Orange : ", NOMS_COULEURS.slice(0, nb)]]:
+		var b = gros(fond, c[1] + c[2][reglages[c[0]]], x, y, 295)
 		b.add_theme_font_size_override("font_size", 26)
 		b.pressed.connect(cycler.bind(b, c[0], c[1], c[2]))
 		x += 308
+		if x > 1000:
+			x = 30
+			y += 90
 	gros(fond, "2 JOUEURS", 210, 390, 400).pressed.connect(commencer.bind(false, couche))
 	gros(fond, "SOLO contre l'IA", 670, 390, 400).pressed.connect(commencer.bind(true, couche))
 
@@ -177,6 +227,12 @@ func cycler(b, cle, prefixe, noms):
 	b.text = prefixe + noms[reglages[cle]]
 
 func commencer(mode, couche):
+	n_equipe = reglages.format + 1
+	for camp in 2:
+		for i in n_equipe:
+			var x = 200 + i * 220 if camp == 0 else 1080 - i * 220
+			joueurs.append(creer((reglages["p%d" % camp] + i) % 3, camp, Vector2(x, 200)))
+	barils = [Vector2(520, 200), Vector2(640, 200), Vector2(760, 200)]
 	solo = mode
 	reglages.solo = mode
 	terrain.generer(reglages.carte)
@@ -286,20 +342,36 @@ func bouton(ui, texte, x):
 	return b
 
 func _unhandled_input(e):
-	if fini:
+	if attente or fini:
 		return
-	if tir or not humain():
-		return
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.pressed:
-			depart = e.position
-			visee = Vector2.ZERO
-		elif depart != null:
-			if visee.length() > 30:
+	if e is InputEventScreenTouch:
+		if not e.pressed:
+			doigts.erase(e.index)
+			if depart != null and visee.length() > 30 and humain() and not tir:
 				tirer()
 			depart = null
-	elif e is InputEventMouseMotion and depart != null:
-		visee = (depart - e.position).limit_length(220)
+			return
+		for b in [gauche, droite, saut, bouton_pouvoir, choix, son_b]:
+			if b.get_global_rect().has_point(e.position):
+				return
+		doigts[e.index] = e.position
+		var monde = get_viewport().canvas_transform.affine_inverse() * e.position
+		if doigts.size() > 1:
+			depart = null
+		elif humain() and not tir and monde.distance_to(joueurs[actif].position + Vector2(0, -35)) < 80:
+			depart = e.position
+			visee = Vector2.ZERO
+	elif e is InputEventScreenDrag and doigts.has(e.index):
+		var avant = doigts[e.index]
+		doigts[e.index] = e.position
+		if doigts.size() == 2:
+			var autre = doigts.values()[0] if doigts.keys()[0] != e.index else doigts.values()[1]
+			pince = clamp(pince * e.position.distance_to(autre) / max(1.0, avant.distance_to(autre)), 1.0, 2.2)
+		elif depart != null:
+			visee = (depart - e.position).limit_length(220)
+		else:
+			libre = true
+			vue -= (e.position - avant) / zoom
 
 func tirer():
 	tir = true
@@ -341,6 +413,7 @@ func exploser():
 				j.vx = 260.0 if j.position.x > pos_obus.x else -260.0
 				j.vy = -380.0
 				j.position.y -= 4
+	toucher_barils(pos_obus, r)
 	fin_obus()
 
 func voler(dt):
@@ -382,14 +455,15 @@ func suivant():
 	tir = false
 	depart = null
 	equipe = 1 - equipe
-	for i in 3:
-		rang[equipe] = (rang[equipe] + 1) % 3
-		actif = equipe * 3 + rang[equipe]
+	for i in n_equipe:
+		rang[equipe] = (rang[equipe] + 1) % n_equipe
+		actif = equipe * n_equipe + rang[equipe]
 		if joueurs[actif].pv > 0:
 			break
 	joueurs[actif].bouclier = false
 	temps = 30.0
 	reflexion = 1.5
+	libre = false
 	effets.tour()
 	tours += 1
 	if tours % 3 == 0:
@@ -401,6 +475,8 @@ func _process(delta):
 	if fini or attente:
 		return
 	maj_caisses(delta)
+	if gauche.is_pressed() or droite.is_pressed():
+		libre = false
 	if tir:
 		for i in 4:
 			if voler(delta / 4):
@@ -439,6 +515,10 @@ func _draw():
 		draw_stade()
 	else:
 		draw_ville()
+	for b in barils:
+		draw_rect(Rect2(b.x - 13, b.y - 22, 26, 34), Color("23233a"))
+		draw_rect(Rect2(b.x - 10, b.y - 19, 20, 28), Color("ff3b30"))
+		draw_rect(Rect2(b.x - 10, b.y - 8, 20, 6), Color("ffd23f"))
 	for c in caisses:
 		draw_rect(Rect2(c.x - 12, c.y - 14, 24, 24), Color.WHITE)
 		draw_rect(Rect2(c.x - 3, c.y - 11, 6, 18), Color("e0323c"))
@@ -467,15 +547,30 @@ func draw_ville():
 				draw_rect(Rect2(x + 10 + k * 22, y, 10, 16), Color("5f6f92"))
 
 func draw_port():
-	draw_circle(Vector2(240, 220), 45, Color("ffe08a"))
-	draw_circle(Vector2(900, 720), 300, Color("9d9a8c"))
-	draw_rect(Rect2(875, 340, 50, 90), Color("d8c7b0"))
-	draw_circle(Vector2(900, 332), 10, Color("f2c14e"))
-	draw_rect(Rect2(0, 520, 1280, 200), Color("4d93c4"))
-	for i in 16:
-		var x = i * 82 + 20
-		draw_line(Vector2(x, 560), Vector2(x, 450 + i % 3 * 20), Color("eeeeee"), 3)
-		draw_rect(Rect2(x - 22, 556, 46, 12), Color("ffffff"))
+	var t = Time.get_ticks_msec() * 0.001
+	for i in 6:
+		draw_rect(Rect2(0, 130 + i * 70, 1280, 70), Color("4b3f9e").lerp(Color("ffb067"), i / 5.0))
+	draw_circle(Vector2(260, 330), 70, Color("ffe45c"))
+	draw_circle(Vector2(760, 760), 330, Color("3aa66b"))
+	for r in [Rect2(720, 340, 80, 100), Rect2(795, 270, 36, 170)]:
+		draw_rect(r.grow(5), Color("23233a"))
+		draw_rect(r, Color("fff0d0"))
+	draw_circle(Vector2(813, 252), 18, Color("ffd23f"))
+	for i in 12:
+		var r = Rect2(i * 112, 430 + i % 3 * 22, 100, 150)
+		draw_rect(r.grow(4), Color("23233a"))
+		draw_rect(r, [Color("ff7a59"), Color("ffd166"), Color("55d6c2"), Color("ff8fc7")][i % 4])
+		for k in 3:
+			draw_rect(Rect2(r.position.x + 12 + k * 28, r.position.y + 18, 16, 24), Color("2f4b7c"))
+	draw_rect(Rect2(0, 560, 1280, 160), Color("14a8d8"))
+	for i in 40:
+		draw_arc(Vector2(i * 34 + sin(t * 2 + i) * 8, 580 + i % 5 * 24), 12, 0.4, 2.7, 8, Color.WHITE, 3)
+	for i in 4:
+		var m = Vector2(fmod(t * 40 + i * 330, 1360) - 40, 200 + i * 35 + sin(t * 3 + i) * 10)
+		draw_polyline([m + Vector2(-14, -6), m, m + Vector2(14, -6)], Color.WHITE, 3)
+	for i in 33:
+		var h = Vector2(i * 40, 190 + sin(i * 0.5) * 14 + sin(t * 4 + i) * 3)
+		draw_colored_polygon([h, h + Vector2(22, 0), h + Vector2(11, 22)], [Color("ff3b6b"), Color("ffd23f"), Color("3ddc97")][i % 3])
 
 func draw_stade():
 	for i in 10:
