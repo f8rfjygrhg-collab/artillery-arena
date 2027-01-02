@@ -3,6 +3,7 @@ extends Node2D
 var liste = []
 var fumees = []
 var musique
+var anneau = null
 
 func fumee(pos):
 	fumees.append([pos, 3])
@@ -72,6 +73,9 @@ func _process(delta):
 	queue_redraw()
 
 func _draw():
+	if anneau != null:
+		draw_arc(anneau, 60, 0, TAU, 40, Color(1, 1, 1, 0.7), 4)
+		draw_colored_polygon([anneau + Vector2(-12, -92), anneau + Vector2(12, -92), anneau + Vector2(0, -76)], Color("ffd23f"))
 	for f in fumees:
 		for i in 9:
 			var d = Vector2.from_angle(i * 0.7) * (20 + i * 6)

@@ -17,6 +17,12 @@ var joy_id = -1
 var vise_id = -1
 var roue
 var roue_pouvoir
+var roue_jet
+var jet_pris = false
+var pause_b
+var annonce
+var annonce_t = 0.0
+var secousse = 0.0
 var ecran_l = Vector2(1280, 590)
 var vue = Vector2(640, 425)
 var zoom = 1.0
@@ -110,6 +116,16 @@ func _ready():
 		case_roue(armes[i][0]).pressed.connect(choisir.bind(i))
 	roue_pouvoir = case_roue("")
 	roue_pouvoir.pressed.connect(activer)
+	roue_jet = case_roue("JETPACK (3 s)")
+	roue_jet.pressed.connect(decoller)
+	pause_b = gros(saut.get_parent(), "II", 900, 10, 100)
+	pause_b.pressed.connect(pause)
+	annonce = Label.new()
+	annonce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	annonce.add_theme_font_size_override("font_size", 56)
+	annonce.add_theme_constant_override("outline_size", 14)
+	annonce.add_theme_color_override("font_outline_color", Color("14141c"))
+	saut.get_parent().add_child(annonce)
 	var sauvegarde = ConfigFile.new()
 	if sauvegarde.load("user://save.cfg") == OK:
 		xp = sauvegarde.get_value("joueur", "xp", 0)
@@ -136,9 +152,60 @@ func ouvrir_roue():
 	var j = joueurs[actif]
 	roue_pouvoir.text = POUVOIRS[j.genre]
 	roue_pouvoir.disabled = j.pouvoir_utilise
+	roue_jet.disabled = jet_pris
 	var p = get_viewport().canvas_transform * j.position
-	var taille = Vector2(550, 350)
+	var taille = Vector2(550, 360)
 	roue.position = Vector2(clamp(p.x - taille.x / 2, 10, ecran_l.x - taille.x), clamp(p.y - taille.y - 120, 70, ecran_l.y - taille.y))
+
+func decoller():
+	if humain() and not tir and not jet_pris:
+		jet_pris = true
+		joueurs[actif].jet = 3.0
+		joueurs[actif].position.y -= 6
+		effets.son(180.0, 0.6, 0.6)
+	roue.visible = false
+
+func annoncer():
+	annonce.text = "À toi, " + joueurs[actif].nom + " " + ("BLEU" if equipe == 0 else "ORANGE") + " !"
+	annonce_t = 1.6
+
+func fermer(couche):
+	couche.queue_free()
+	attente = false
+
+func pause():
+	if attente or fini:
+		return
+	attente = true
+	depart = null
+	joy_id = -1
+	vise_id = -1
+	manette.tenu = false
+	roue.visible = false
+	var couche = ecran()
+	var fond = couche.get_child(0)
+	titre(fond, "PAUSE")
+	gros(fond, "REPRENDRE", 440, 180, 400).pressed.connect(fermer.bind(couche))
+	gros(fond, "RECOMMENCER", 440, 310, 400).pressed.connect(recharger.bind(true))
+	gros(fond, "MENU", 440, 440, 400).pressed.connect(recharger.bind(false))
+
+func tutoriel():
+	var s = ConfigFile.new()
+	s.load("user://save.cfg")
+	if s.get_value("joueur", "tuto", false):
+		return
+	s.set_value("joueur", "tuto", true)
+	s.save("user://save.cfg")
+	attente = true
+	var couche = ecran()
+	var fond = couche.get_child(0)
+	titre(fond, "COMMENT JOUER")
+	var texte = Label.new()
+	texte.text = "Gauche de l'écran : glisse pour marcher\nDroite : glisse en arrière, relâche pour tirer\nTouche ton perso : armes, pouvoir, jetpack\nSAUT deux fois : double saut\nDeux doigts : zoom"
+	texte.position = Vector2(300, 160)
+	texte.add_theme_font_size_override("font_size", 34)
+	fond.add_child(texte)
+	gros(fond, "C'EST PARTI", 440, 450, 400).pressed.connect(fermer.bind(couche))
 
 func couper():
 	if effets.musique:
@@ -147,6 +214,7 @@ func couper():
 func gagner(points):
 	xp += points
 	var sauvegarde = ConfigFile.new()
+	sauvegarde.load("user://save.cfg")
 	sauvegarde.set_value("joueur", "xp", xp)
 	sauvegarde.save("user://save.cfg")
 
@@ -165,7 +233,10 @@ func placer():
 	saut.position = Vector2(ecran_l.x - 180, bas)
 	bouton_pouvoir.position = Vector2(ecran_l.x - 450, bas)
 	choix.position = Vector2(ecran_l.x - 320, 10)
-	son_b.position = Vector2(ecran_l.x - 450, 10)
+	son_b.position = Vector2(ecran_l.x - 130, 10)
+	pause_b.position = Vector2(ecran_l.x - 245, 10)
+	annonce.size.x = ecran_l.x
+	annonce.position = Vector2(0, ecran_l.y * 0.18)
 	for b in [gauche, droite, saut]:
 		b.size = Vector2(140, 115)
 
@@ -183,7 +254,8 @@ func camera(delta):
 	var demi = ecran_l / (2 * zoom)
 	vue.x = clamp(vue.x, demi.x, max(demi.x, 1280 - demi.x))
 	vue.y = clamp(vue.y, 130 + demi.y, max(130 + demi.y, 720 - demi.y))
-	get_viewport().canvas_transform = Transform2D(0.0, Vector2(zoom, zoom), 0.0, ecran_l / 2 - vue * zoom)
+	get_viewport().canvas_transform = Transform2D(0.0, Vector2(zoom, zoom), 0.0, ecran_l / 2 - vue * zoom + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * secousse)
+	secousse = max(0.0, secousse - delta * 40)
 
 func boum(pos, r, degats):
 	terrain.creuser(pos, r)
@@ -293,6 +365,8 @@ func commencer(mode, couche):
 	attente = false
 	couche.queue_free()
 	effets.jouer_musique()
+	annoncer()
+	tutoriel()
 	effets.son(660.0, 0.2, 0.0)
 
 func fin(texte):
@@ -416,13 +490,17 @@ func _unhandled_input(e):
 					return
 			roue.visible = false
 			return
-		for b in [saut, son_b]:
+		for b in [saut, son_b, pause_b]:
 			if b.get_global_rect().has_point(e.position):
 				if e.index > 0 and b == saut:
 					sauter()
 				return
 		var monde = get_viewport().canvas_transform.affine_inverse() * e.position
-		if humain() and not tir and joueurs[actif].distance(monde) < 30:
+		# toucher le nom de l'arme en haut ouvre aussi le menu
+		if humain() and not tir and e.position.y < 70 and e.position.x < 800:
+			ouvrir_roue()
+			return
+		if humain() and not tir and joueurs[actif].distance(monde) < 55:
 			ouvrir_roue()
 		elif e.position.x < ecran_l.x * 0.45:   # gauche : marcher
 			if joy_id < 0:
@@ -484,6 +562,7 @@ func exploser():
 		effets.fumee(pos_obus)
 	else:
 		effets.exploser(pos_obus, r, armes[arme][5])
+		secousse = r * 0.22
 	for f in leurres.duplicate():
 		if f.distance(pos_obus) < r:
 			leurres.erase(f)
@@ -562,6 +641,9 @@ func suivant():
 	manette.tenu = false
 	roue.visible = false
 	effets.tour()
+	jet_pris = false
+	joueurs[actif].jet = 0.0
+	annoncer()
 	tours += 1
 	if tours % 2 == 0:
 		caisses.append(Vector2(randf_range(100, 1180), 150))
@@ -569,6 +651,11 @@ func suivant():
 
 func _process(delta):
 	camera(delta)
+	annonce_t -= delta
+	annonce.visible = annonce_t > 0 and not attente and not fini
+	effets.anneau = null
+	if humain() and not fini and not tir and depart == null:
+		effets.anneau = joueurs[actif].position + Vector2(0, -38)
 	manette.visible = humain() and not fini
 	manette.queue_redraw()
 	if fini or attente:
@@ -587,7 +674,8 @@ func _process(delta):
 	else:
 		temps -= delta
 		var x = manette.axe()
-		if abs(x) > 0.18:
+		joueurs[actif].pousse = Vector2(x, manette.axe_y()).limit_length(1.0)
+		if abs(x) > 0.18 and joueurs[actif].jet <= 0:
 			libre = false
 			joueurs[actif].marcher(sign(x), delta * abs(x))
 		if temps <= 0:
@@ -595,7 +683,7 @@ func _process(delta):
 	var j = joueurs[actif]
 	var nom_arme = armes[arme][0]
 	infos.text = "Équipe %s : %s   Temps : %d   Vent : %d" % ["BLEUE" if equipe == 0 else "ORANGE", j.nom, ceil(temps), int(vent)]
-	infos.text += "   " + nom_arme
+	infos.text += "   [ " + nom_arme + " : changer ]"
 	bouton_pouvoir.text = POUVOIRS[j.genre]
 	choix.text = armes[arme][0]
 	bouton_pouvoir.disabled = j.pouvoir_utilise

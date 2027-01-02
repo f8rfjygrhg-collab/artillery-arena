@@ -22,6 +22,9 @@ func bouger(p):
 func axe():
 	return (doigt - centre).x / RAYON if tenu else 0.0
 
+func axe_y():
+	return (doigt - centre).y / RAYON if tenu else 0.0
+
 func _draw():
 	if not tenu:
 		return

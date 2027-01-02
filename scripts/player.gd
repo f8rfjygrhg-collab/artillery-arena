@@ -12,6 +12,8 @@ var t_tir = 0.0
 var allure = 0.0
 var sauts = 0
 var message = ""
+var jet = 0.0
+var pousse = Vector2.ZERO
 var bouclier = false
 var pouvoir_utilise = false
 var leurre = false
@@ -69,10 +71,21 @@ func _process(delta):
 	if pv <= 0:
 		visible = false
 		return
+	if jet > 0:   # jetpack : le joystick dirige, la gravité est coupée
+		jet -= delta
+		var nx = clamp(position.x + pousse.x * 230 * delta, 10.0, 1270.0)
+		if not terrain.plein(nx, position.y - 10):
+			position.x = nx
+		var ny = max(160.0, position.y + (pousse.y * 230 + 25) * delta)
+		if not terrain.plein(position.x, ny) and not terrain.plein(position.x, ny - 50):
+			position.y = ny
+		vy = 0.0
+		vx = 0.0
 	var x = clamp(position.x + vx * delta, 10.0, 1270.0)
 	if not terrain.plein(x, position.y - 10):
 		position.x = x
-	vy += 900 * delta
+	if jet <= 0:
+		vy += 900 * delta
 	var dy = vy * delta
 	var n = max(1, ceili(abs(dy)))
 	for i in n:
@@ -133,6 +146,9 @@ func _draw():
 		boite(-9, -62, 20, 7, Color("f2f2f2"))
 		boite(9, -57, 9, 3, Color("f2f2f2"))
 	draw_set_transform(Vector2.ZERO)
+	if jet > 0:
+		draw_circle(Vector2(-14 * regard, 4), 8 + randf() * 5, Color("ff9a1f"))
+		draw_rect(Rect2(-22 * regard - 5, -46, 10, 26), Color("8a8f9c"))
 	if bouclier:
 		draw_arc(Vector2(0, -40), 50, 0, TAU, 32, Color("4fc3ff"), 4)
 	var f = ThemeDB.fallback_font
