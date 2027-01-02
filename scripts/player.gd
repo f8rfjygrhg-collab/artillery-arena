@@ -1,5 +1,6 @@
 extends Node2D
-const TECHNICIEN = preload("res://images/technicien.png")
+const Dessin = preload("res://scripts/image_technicien.gd")
+static var TECHNICIEN = null
 var genre = 0   # 0 Technicien, 1 Boss, 2 Nerveux
 var equipe = 0
 var nom = ""
@@ -28,6 +29,10 @@ func blesser(n):
 	pv = max(0, pv - n)
 	message = "-%d" % n
 	t_perte = 1.5
+
+func _ready():
+	if TECHNICIEN == null:
+		TECHNICIEN = Dessin.texture()
 
 func corps():
 	var h = 112 if genre == 0 else 92
@@ -115,7 +120,7 @@ func _draw():
 	var haut = [Color("23232b"), Color("16161c"), Color("d9dbe0")][genre]
 	var bas = [Color("23232b"), Color("c9ccd3"), Color("b9bdc6")][genre]
 	var basket = [Color("2f6bff"), Color.WHITE, Color("e0323c")][genre]
-	if genre == 0:   # vrai dessin : il se balance en marchant
+	if genre == 0 and TECHNICIEN != null:   # vrai dessin : il se balance en marchant
 		var rebond = abs(sin(Time.get_ticks_msec() * 0.015)) * 5.0 if t_marche > 0 else 0.0
 		var l = 108.0 * TECHNICIEN.get_width() / TECHNICIEN.get_height()
 		draw_set_transform(Vector2(0, -rebond), 0.06 * regard if t_marche > 0 else 0.0, Vector2(regard, 1))
