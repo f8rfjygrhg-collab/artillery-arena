@@ -1,4 +1,5 @@
 extends Node2D
+const TECHNICIEN = preload("res://images/technicien.png")
 var genre = 0   # 0 Technicien, 1 Boss, 2 Nerveux
 var equipe = 0
 var nom = ""
@@ -29,7 +30,8 @@ func blesser(n):
 	t_perte = 1.5
 
 func corps():
-	return Rect2(position + Vector2(-19, -88), Vector2(38, 92))
+	var h = 112 if genre == 0 else 92
+	return Rect2(position + Vector2(-21, 4 - h), Vector2(42, h))
 
 func distance(p):
 	var c = corps()
@@ -113,6 +115,17 @@ func _draw():
 	var haut = [Color("23232b"), Color("16161c"), Color("d9dbe0")][genre]
 	var bas = [Color("23232b"), Color("c9ccd3"), Color("b9bdc6")][genre]
 	var basket = [Color("2f6bff"), Color.WHITE, Color("e0323c")][genre]
+	if genre == 0:   # vrai dessin : il se balance en marchant
+		var rebond = abs(sin(Time.get_ticks_msec() * 0.015)) * 5.0 if t_marche > 0 else 0.0
+		var l = 108.0 * TECHNICIEN.get_width() / TECHNICIEN.get_height()
+		draw_set_transform(Vector2(0, -rebond), 0.06 * regard if t_marche > 0 else 0.0, Vector2(regard, 1))
+		draw_circle(Vector2(0, rebond), 18, Color("3aa0ff") if equipe == 0 else Color("ffb02e"))
+		draw_texture_rect(TECHNICIEN, Rect2(-l / 2, -105, l, 108), false)
+		if t_tir > 0:
+			boite(20 - t_tir * 12, -52, 12, 10, Color("555a66"))
+		draw_set_transform(Vector2.ZERO)
+		dessiner_infos(-126)
+		return
 	if couleur_basket != null:
 		basket = couleur_basket
 	var pas = sin(Time.get_ticks_msec() * 0.018) * 4.0 if t_marche > 0 else 0.0
@@ -146,15 +159,19 @@ func _draw():
 		boite(-9, -62, 20, 7, Color("f2f2f2"))
 		boite(9, -57, 9, 3, Color("f2f2f2"))
 	draw_set_transform(Vector2.ZERO)
+	dessiner_infos(-100)
+
+func dessiner_infos(haut_nom):
+	var haut = haut_nom
 	if jet > 0:
 		draw_circle(Vector2(-14 * regard, 4), 8 + randf() * 5, Color("ff9a1f"))
 		draw_rect(Rect2(-22 * regard - 5, -46, 10, 26), Color("8a8f9c"))
 	if bouclier:
 		draw_arc(Vector2(0, -40), 50, 0, TAU, 32, Color("4fc3ff"), 4)
 	var f = ThemeDB.fallback_font
-	draw_string(f, Vector2(-70, -100), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 140, 16)
-	draw_rect(Rect2(-32, -95, 64, 9), Color.BLACK)
+	draw_string(f, Vector2(-70, haut), "%s %d" % [nom, pv], HORIZONTAL_ALIGNMENT_CENTER, 140, 16)
+	draw_rect(Rect2(-32, haut + 5, 64, 9), Color.BLACK)
 	var c = Color("3ddc5a") if pv > 50 else (Color("ffb02e") if pv > 25 else Color("ff3b30"))
-	draw_rect(Rect2(-30, -93, 60 * pv / 100.0, 5), c)
+	draw_rect(Rect2(-30, haut + 7, 60 * pv / 100.0, 5), c)
 	if t_perte > 0:
 		draw_string(f, Vector2(-40, -130 + t_perte * 20), message, HORIZONTAL_ALIGNMENT_CENTER, 80, 28, Color("ff3b30") if message.begins_with("-") else Color("1f9d45"))

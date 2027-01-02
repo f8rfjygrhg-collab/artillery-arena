@@ -109,7 +109,7 @@ func _ready():
 	bouton_pouvoir.visible = false
 	# menu qui s'ouvre sur le personnage
 	roue = GridContainer.new()
-	roue.columns = 2
+	roue.columns = 4
 	roue.visible = false
 	saut.get_parent().add_child(roue)
 	for i in armes.size():
@@ -136,6 +136,11 @@ func case_roue(texte):
 	b.text = texte
 	b.custom_minimum_size = Vector2(270, 82)
 	b.add_theme_font_size_override("font_size", 28)
+	for etat in ["normal", "hover", "pressed", "disabled"]:
+		var fond = StyleBoxFlat.new()
+		fond.bg_color = Color("1d2b4f") if etat != "disabled" else Color("3a3a44")
+		fond.set_corner_radius_all(14)
+		b.add_theme_stylebox_override(etat, fond)
 	roue.add_child(b)
 	return b
 
@@ -153,59 +158,7 @@ func ouvrir_roue():
 	roue_pouvoir.text = POUVOIRS[j.genre]
 	roue_pouvoir.disabled = j.pouvoir_utilise
 	roue_jet.disabled = jet_pris
-	var p = get_viewport().canvas_transform * j.position
-	var taille = Vector2(550, 360)
-	roue.position = Vector2(clamp(p.x - taille.x / 2, 10, ecran_l.x - taille.x), clamp(p.y - taille.y - 120, 70, ecran_l.y - taille.y))
-
-func decoller():
-	if humain() and not tir and not jet_pris:
-		jet_pris = true
-		joueurs[actif].jet = 3.0
-		joueurs[actif].position.y -= 6
-		effets.son(180.0, 0.6, 0.6)
-	roue.visible = false
-
-func annoncer():
-	annonce.text = "À toi, " + joueurs[actif].nom + " " + ("BLEU" if equipe == 0 else "ORANGE") + " !"
-	annonce_t = 1.6
-
-func fermer(couche):
-	couche.queue_free()
-	attente = false
-
-func pause():
-	if attente or fini:
-		return
-	attente = true
-	depart = null
-	joy_id = -1
-	vise_id = -1
-	manette.tenu = false
-	roue.visible = false
-	var couche = ecran()
-	var fond = couche.get_child(0)
-	titre(fond, "PAUSE")
-	gros(fond, "REPRENDRE", 440, 180, 400).pressed.connect(fermer.bind(couche))
-	gros(fond, "RECOMMENCER", 440, 310, 400).pressed.connect(recharger.bind(true))
-	gros(fond, "MENU", 440, 440, 400).pressed.connect(recharger.bind(false))
-
-func tutoriel():
-	var s = ConfigFile.new()
-	s.load("user://save.cfg")
-	if s.get_value("joueur", "tuto", false):
-		return
-	s.set_value("joueur", "tuto", true)
-	s.save("user://save.cfg")
-	attente = true
-	var couche = ecran()
-	var fond = couche.get_child(0)
-	titre(fond, "COMMENT JOUER")
-	var texte = Label.new()
-	texte.text = "Gauche de l'écran : glisse pour marcher\nDroite : glisse en arrière, relâche pour tirer\nTouche ton perso : armes, pouvoir, jetpack\nSAUT deux fois : double saut\nDeux doigts : zoom"
-	texte.position = Vector2(300, 160)
-	texte.add_theme_font_size_override("font_size", 34)
-	fond.add_child(texte)
-	gros(fond, "C'EST PARTI", 440, 450, 400).pressed.connect(fermer.bind(couche))
+	roue.position = Vector2((ecran_l.x - 1095) / 2, ecran_l.y - 185)
 
 func couper():
 	if effets.musique:
@@ -233,8 +186,8 @@ func placer():
 	saut.position = Vector2(ecran_l.x - 180, bas)
 	bouton_pouvoir.position = Vector2(ecran_l.x - 450, bas)
 	choix.position = Vector2(ecran_l.x - 320, 10)
-	son_b.position = Vector2(ecran_l.x - 130, 10)
-	pause_b.position = Vector2(ecran_l.x - 245, 10)
+	son_b.position = Vector2(ecran_l.x - 130, 80)
+	pause_b.position = Vector2(ecran_l.x - 245, 80)
 	annonce.size.x = ecran_l.x
 	annonce.position = Vector2(0, ecran_l.y * 0.18)
 	for b in [gauche, droite, saut]:
@@ -659,6 +612,8 @@ func _process(delta):
 	manette.visible = humain() and not fini
 	manette.queue_redraw()
 	if fini or attente:
+		return
+	if roue.visible:   # le temps est arrêté pendant le choix
 		return
 	maj_caisses(delta)
 	for f in leurres:
