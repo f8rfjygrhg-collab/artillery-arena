@@ -160,6 +160,56 @@ func ouvrir_roue():
 	roue_jet.disabled = jet_pris
 	roue.position = Vector2((ecran_l.x - 1095) / 2, ecran_l.y - 185)
 
+func decoller():
+	if humain() and not tir and not jet_pris:
+		jet_pris = true
+		joueurs[actif].jet = 3.0
+		joueurs[actif].position.y -= 6
+		effets.son(180.0, 0.6, 0.6)
+	roue.visible = false
+
+func annoncer():
+	annonce.text = "À toi, " + joueurs[actif].nom + " " + ("BLEU" if equipe == 0 else "ORANGE") + " !"
+	annonce_t = 1.6
+
+func fermer(couche):
+	couche.queue_free()
+	attente = false
+
+func pause():
+	if attente or fini:
+		return
+	attente = true
+	depart = null
+	joy_id = -1
+	vise_id = -1
+	manette.tenu = false
+	roue.visible = false
+	var couche = ecran()
+	var fond = couche.get_child(0)
+	titre(fond, "PAUSE")
+	gros(fond, "REPRENDRE", 440, 180, 400).pressed.connect(fermer.bind(couche))
+	gros(fond, "RECOMMENCER", 440, 310, 400).pressed.connect(recharger.bind(true))
+	gros(fond, "MENU", 440, 440, 400).pressed.connect(recharger.bind(false))
+
+func tutoriel():
+	var s = ConfigFile.new()
+	s.load("user://save.cfg")
+	if s.get_value("joueur", "tuto", false):
+		return
+	s.set_value("joueur", "tuto", true)
+	s.save("user://save.cfg")
+	attente = true
+	var couche = ecran()
+	var fond = couche.get_child(0)
+	titre(fond, "COMMENT JOUER")
+	var texte = Label.new()
+	texte.text = "Gauche de l'écran : glisse pour marcher\nDroite : glisse en arrière, relâche pour tirer\nTouche ton perso : armes, pouvoir, jetpack\nSAUT deux fois : double saut\nDeux doigts : zoom"
+	texte.position = Vector2(300, 160)
+	texte.add_theme_font_size_override("font_size", 34)
+	fond.add_child(texte)
+	gros(fond, "C'EST PARTI", 440, 450, 400).pressed.connect(fermer.bind(couche))
+
 func couper():
 	if effets.musique:
 		effets.musique.stream_paused = not effets.musique.stream_paused
