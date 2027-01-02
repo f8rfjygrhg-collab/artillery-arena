@@ -15,12 +15,17 @@ func generer(carte):
 			image.fill_rect(Rect2i(t[0], t[2], t[1], 172 - t[2]), Color("b5705a"))
 			image.fill_rect(Rect2i(t[0], t[2], t[1], 3), Color("e0a27c"))
 		image.fill_rect(Rect2i(137, 70, 46, 6), Color("9aa3ad"))
-	else:            # Le Vieux-Port
+	elif carte == 1:  # Le Vieux-Port
 		for r in [Rect2i(0, 115, 118, 57), Rect2i(202, 115, 118, 57)]:
 			image.fill_rect(r, Color("a99b8a"))
 			image.fill_rect(Rect2i(r.position.x, 115, 118, 3), Color("d8cbb5"))
 		for r in [Rect2i(128, 140, 28, 8), Rect2i(164, 140, 28, 8), Rect2i(140, 85, 40, 5)]:
 			image.fill_rect(r, Color("f1efe8"))
+	else:            # Le City Stade
+		image.fill_rect(Rect2i(0, 135, 320, 37), Color("3f7d5a"))
+		image.fill_rect(Rect2i(0, 135, 320, 3), Color("e8e8e8"))
+		for r in [Rect2i(112, 105, 5, 30), Rect2i(203, 105, 5, 30), Rect2i(35, 100, 40, 4), Rect2i(245, 100, 40, 4), Rect2i(140, 80, 40, 4)]:
+			image.fill_rect(r, Color("9aa3ad"))
 	texture = ImageTexture.create_from_image(image)
 	queue_redraw()
 

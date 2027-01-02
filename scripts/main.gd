@@ -11,6 +11,11 @@ var rang = [0, 0]
 var bouton_pouvoir
 const Effets = preload("res://scripts/effets.gd")
 var effets
+var cam
+var zoom_actif = true
+var caisses = []
+var tours = 0
+var xp = 0
 static var reglages = {"carte": 0, "ia": 1, "bleu": 0, "orange": 1, "solo": false}
 static var rejouer = false
 const COULEURS = [Color("2f6bff"), Color("e0323c"), Color.WHITE, Color("222222"), Color("39d353"), Color("ffd23f")]
@@ -38,6 +43,7 @@ var armes = [
 	["Lance-Briques", 34.0, 22, 3, false, Color("b5482f"), 1.0, 1.0, true],
 	["Drone Explosif", 55.0, 40, 1, false, Color("34e0d0"), 0.3, 0.0, true],
 	["Caisson", 120.0, 20, 1, false, Color("9b6bff"), 1.0, 1.0, false],
+	["Fumigène", 90.0, 0, 1, true, Color("aaaaaa"), 1.0, 1.0, false],
 ]
 var arme = 0
 var restants = 0
@@ -49,7 +55,7 @@ var droite
 
 func _ready():
 	RenderingServer.set_default_clear_color(Color("7db7e8"))
-	var cam = Camera2D.new()
+	cam = Camera2D.new()
 	cam.position = Vector2(640, 425)
 	add_child(cam)
 	terrain = Terrain.new()
@@ -76,7 +82,48 @@ func _ready():
 	choix.size = Vector2(300, 70)
 	choix.button_down.connect(changer_arme.bind(choix))
 	vent = randf_range(-80, 80)
+	gros(ui, "ZOOM", 720, 10, 110).pressed.connect(func(): zoom_actif = not zoom_actif)
+	gros(ui, "SON", 840, 10, 110).pressed.connect(couper)
+	var sauvegarde = ConfigFile.new()
+	if sauvegarde.load("user://save.cfg") == OK:
+		xp = sauvegarde.get_value("joueur", "xp", 0)
 	menu()
+
+func couper():
+	if effets.musique:
+		effets.musique.stream_paused = not effets.musique.stream_paused
+
+func gagner(points):
+	xp += points
+	var sauvegarde = ConfigFile.new()
+	sauvegarde.set_value("joueur", "xp", xp)
+	sauvegarde.save("user://save.cfg")
+
+func camera(delta):
+	var z = 1.4 if zoom_actif and depart == null and not attente and not fini else 1.0
+	cam.zoom = cam.zoom.lerp(Vector2(z, z), min(1.0, delta * 4))
+	var cible = Vector2(640, 425)
+	if z > 1.0:
+		cible = pos_obus if tir else joueurs[actif].position
+	var demi = Vector2(640, 295) / cam.zoom.x
+	cible.x = clamp(cible.x, demi.x, 1280 - demi.x)
+	cible.y = clamp(cible.y, 130 + demi.y, max(130 + demi.y, 720 - demi.y))
+	cam.position = cam.position.lerp(cible, min(1.0, delta * 5))
+
+func maj_caisses(delta):
+	for i in range(caisses.size() - 1, -1, -1):
+		var c = caisses[i]
+		if not terrain.plein(c.x, c.y + 10):
+			c.y += 120 * delta
+		caisses[i] = c
+		var prise = c.y > 700
+		for j in joueurs:
+			if not prise and j.pv > 0 and j.position.distance_to(c) < 34:
+				j.pv = min(100, j.pv + 30)
+				effets.son(990.0, 0.3, 0.0)
+				prise = true
+		if prise:
+			caisses.remove_at(i)
 
 func ecran():
 	var couche = CanvasLayer.new()
@@ -111,8 +158,13 @@ func menu():
 		return
 	var fond = couche.get_child(0)
 	titre(fond, "ARTILLERY ARENA")
+	titre(fond, "XP : %d   (noir 100, vert 300, jaune 600)" % xp)
+	var t = fond.get_child(fond.get_child_count() - 1)
+	t.position.y = 125
+	t.add_theme_font_size_override("font_size", 26)
+	var nb = 3 + int(xp >= 100) + int(xp >= 300) + int(xp >= 600)
 	var x = 30
-	for c in [["carte", "Carte : ", ["Toits", "Vieux-Port"]], ["ia", "IA : ", ["facile", "moyen", "difficile"]], ["bleu", "Bleus : ", NOMS_COULEURS], ["orange", "Orange : ", NOMS_COULEURS]]:
+	for c in [["carte", "Carte : ", ["Toits", "Vieux-Port", "City Stade"]], ["ia", "IA : ", ["facile", "moyen", "difficile"]], ["bleu", "Bleus : ", NOMS_COULEURS.slice(0, nb)], ["orange", "Orange : ", NOMS_COULEURS.slice(0, nb)]]:
 		var b = gros(fond, c[1] + c[2][reglages[c[0]]], x, 200, 295)
 		b.add_theme_font_size_override("font_size", 26)
 		b.pressed.connect(cycler.bind(b, c[0], c[1], c[2]))
@@ -133,9 +185,15 @@ func commencer(mode, couche):
 		j.couleur_basket = COULEURS[reglages.bleu if j.equipe == 0 else reglages.orange]
 	attente = false
 	couche.queue_free()
+	effets.jouer_musique()
 	effets.son(660.0, 0.2, 0.0)
 
 func fin(texte):
+	var points = 50
+	if solo:
+		points = 100 if vivants(0) > 0 else 30
+	gagner(points)
+	texte += "  +%d XP" % points
 	var couche = ecran()
 	var fond = couche.get_child(0)
 	titre(fond, texte)
@@ -169,6 +227,8 @@ func ia():
 				var d = p.distance_to(j.position)
 				if p.distance_to(moi.position) < 130:
 					d += 1000
+				if effets.dans_fumee(j.position):
+					d += randf() * 150
 				if d < score:
 					score = d
 					meilleur = v
@@ -265,14 +325,17 @@ func exploser():
 	var r = armes[arme][1]
 	if armes[arme][8]:
 		terrain.creuser(pos_obus, r)
-	effets.exploser(pos_obus, r, armes[arme][5])
+	if arme == 5:
+		effets.fumee(pos_obus)
+	else:
+		effets.exploser(pos_obus, r, armes[arme][5])
 	for f in leurres.duplicate():
 		if pos_obus.distance_to(f.position + Vector2(0, -24)) < r + 35:
 			leurres.erase(f)
 			f.queue_free()
 	for j in joueurs:
 		var d = pos_obus.distance_to(j.position + Vector2(0, -24))
-		if d < r + 35:
+		if d < r + 35 and armes[arme][2] > 0:
 			j.blesser(int(armes[arme][2] * (1 - d / (r + 55))))
 			if not armes[arme][8]:
 				j.vx = 260.0 if j.position.x > pos_obus.x else -260.0
@@ -327,11 +390,17 @@ func suivant():
 	joueurs[actif].bouclier = false
 	temps = 30.0
 	reflexion = 1.5
+	effets.tour()
+	tours += 1
+	if tours % 3 == 0:
+		caisses.append(Vector2(randf_range(100, 1180), 150))
 	vent = randf_range(-80, 80)
 
 func _process(delta):
+	camera(delta)
 	if fini or attente:
 		return
+	maj_caisses(delta)
 	if tir:
 		for i in 4:
 			if voler(delta / 4):
@@ -366,8 +435,14 @@ func _process(delta):
 func _draw():
 	if reglages.carte == 1:
 		draw_port()
+	elif reglages.carte == 2:
+		draw_stade()
 	else:
 		draw_ville()
+	for c in caisses:
+		draw_rect(Rect2(c.x - 12, c.y - 14, 24, 24), Color.WHITE)
+		draw_rect(Rect2(c.x - 3, c.y - 11, 6, 18), Color("e0323c"))
+		draw_rect(Rect2(c.x - 9, c.y - 5, 18, 6), Color("e0323c"))
 	if tir:
 		draw_circle(pos_obus, 9, armes[arme][5])
 	elif depart != null:
@@ -401,3 +476,14 @@ func draw_port():
 		var x = i * 82 + 20
 		draw_line(Vector2(x, 560), Vector2(x, 450 + i % 3 * 20), Color("eeeeee"), 3)
 		draw_rect(Rect2(x - 22, 556, 46, 12), Color("ffffff"))
+
+func draw_stade():
+	for i in 10:
+		draw_rect(Rect2(i * 135, 360 + i % 3 * 30, 110, 320), Color("c3ab9c"))
+	draw_rect(Rect2(0, 500, 1280, 190), Color("7c7f8c"))
+	for i in 12:
+		draw_circle(Vector2(i * 115 + 50, 610 + i % 2 * 30), 28, [Color("ff2fa0"), Color("34e0d0"), Color("ffd23f")][i % 3])
+	for x in range(0, 1281, 32):
+		draw_line(Vector2(x, 300), Vector2(x, 540), Color(0.15, 0.15, 0.18, 0.5), 2)
+	for y in range(300, 541, 40):
+		draw_line(Vector2(0, y), Vector2(1280, y), Color(0.15, 0.15, 0.18, 0.5), 2)
