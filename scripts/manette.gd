@@ -23,7 +23,9 @@ func axe():
 	return (doigt - centre).x / RAYON if tenu else 0.0
 
 func _draw():
-	var a = 0.45 if tenu else 0.2
+	if not tenu:
+		return
+	var a = 0.45
 	draw_circle(centre, RAYON, Color(1, 1, 1, a * 0.4))
 	draw_arc(centre, RAYON, 0, TAU, 48, Color(1, 1, 1, a), 5)
 	draw_circle(doigt, 38, Color(1, 1, 1, a))

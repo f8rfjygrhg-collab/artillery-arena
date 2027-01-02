@@ -15,6 +15,8 @@ const Manette = preload("res://scripts/manette.gd")
 var manette
 var joy_id = -1
 var vise_id = -1
+var roue
+var roue_pouvoir
 var ecran_l = Vector2(1280, 590)
 var vue = Vector2(640, 425)
 var zoom = 1.0
@@ -97,10 +99,46 @@ func _ready():
 	saut.get_parent().add_child(manette)
 	gauche.visible = false
 	droite.visible = false
+	choix.visible = false
+	bouton_pouvoir.visible = false
+	# menu qui s'ouvre sur le personnage
+	roue = GridContainer.new()
+	roue.columns = 2
+	roue.visible = false
+	saut.get_parent().add_child(roue)
+	for i in armes.size():
+		case_roue(armes[i][0]).pressed.connect(choisir.bind(i))
+	roue_pouvoir = case_roue("")
+	roue_pouvoir.pressed.connect(activer)
 	var sauvegarde = ConfigFile.new()
 	if sauvegarde.load("user://save.cfg") == OK:
 		xp = sauvegarde.get_value("joueur", "xp", 0)
 	menu()
+
+func case_roue(texte):
+	var b = Button.new()
+	b.text = texte
+	b.custom_minimum_size = Vector2(270, 82)
+	b.add_theme_font_size_override("font_size", 28)
+	roue.add_child(b)
+	return b
+
+func choisir(i):
+	arme = i
+	roue.visible = false
+
+func activer():
+	pouvoir()
+	roue.visible = false
+
+func ouvrir_roue():
+	roue.visible = true
+	var j = joueurs[actif]
+	roue_pouvoir.text = POUVOIRS[j.genre]
+	roue_pouvoir.disabled = j.pouvoir_utilise
+	var p = get_viewport().canvas_transform * j.position
+	var taille = Vector2(550, 350)
+	roue.position = Vector2(clamp(p.x - taille.x / 2, 10, ecran_l.x - taille.x), clamp(p.y - taille.y - 120, 70, ecran_l.y - taille.y))
 
 func couper():
 	if effets.musique:
@@ -369,31 +407,38 @@ func _unhandled_input(e):
 					tirer()
 				depart = null
 			return
-		# le premier doigt active les boutons tout seul, pas les suivants
-		for b in [saut, bouton_pouvoir, choix, son_b]:
+		# menu ouvert : on choisit, ou on le ferme en touchant ailleurs
+		if roue.visible:
+			for b in roue.get_children():
+				if b.get_global_rect().has_point(e.position):
+					if e.index > 0 and not b.disabled:
+						b.pressed.emit()
+					return
+			roue.visible = false
+			return
+		for b in [saut, son_b]:
 			if b.get_global_rect().has_point(e.position):
-				if e.index > 0:
-					if b == saut:
-						sauter()
-					elif b == bouton_pouvoir:
-						pouvoir()
-					elif b == choix:
-						changer_arme(choix)
+				if e.index > 0 and b == saut:
+					sauter()
 				return
 		var monde = get_viewport().canvas_transform.affine_inverse() * e.position
-		if humain() and not tir and vise_id < 0 and joueurs[actif].distance(monde) < 40:
-			vise_id = e.index
-			depart = e.position
-			visee = Vector2.ZERO
-		elif joy_id < 0 and doigts.is_empty():
-			joy_id = e.index
-			manette.poser(e.position)
-		else:
-			# deux doigts posés ensemble : zoom et déplacement de la carte
-			if joy_id >= 0 and manette.centre.distance_to(manette.doigt) < 25:
-				doigts[joy_id] = manette.doigt
-				joy_id = -1
-				manette.tenu = false
+		if humain() and not tir and joueurs[actif].distance(monde) < 30:
+			ouvrir_roue()
+		elif e.position.x < ecran_l.x * 0.45:   # gauche : marcher
+			if joy_id < 0:
+				joy_id = e.index
+				manette.poser(e.position)
+		elif vise_id < 0 and doigts.is_empty():   # droite : tirer
+			if humain() and not tir:
+				vise_id = e.index
+				depart = e.position
+				visee = Vector2.ZERO
+				doigts.clear()
+		else:   # deux doigts à droite : zoom
+			if vise_id >= 0:
+				doigts[vise_id] = depart - visee
+				vise_id = -1
+				depart = null
 			doigts[e.index] = e.position
 	elif e is InputEventScreenDrag:
 		if e.index == joy_id:
@@ -515,6 +560,7 @@ func suivant():
 	joy_id = -1
 	vise_id = -1
 	manette.tenu = false
+	roue.visible = false
 	effets.tour()
 	tours += 1
 	if tours % 2 == 0:
@@ -524,9 +570,6 @@ func suivant():
 func _process(delta):
 	camera(delta)
 	manette.visible = humain() and not fini
-	if not manette.tenu:
-		manette.centre = Vector2(190, ecran_l.y - 150)
-		manette.doigt = manette.centre
 	manette.queue_redraw()
 	if fini or attente:
 		return
@@ -550,7 +593,9 @@ func _process(delta):
 		if temps <= 0:
 			suivant()
 	var j = joueurs[actif]
+	var nom_arme = armes[arme][0]
 	infos.text = "Équipe %s : %s   Temps : %d   Vent : %d" % ["BLEUE" if equipe == 0 else "ORANGE", j.nom, ceil(temps), int(vent)]
+	infos.text += "   " + nom_arme
 	bouton_pouvoir.text = POUVOIRS[j.genre]
 	choix.text = armes[arme][0]
 	bouton_pouvoir.disabled = j.pouvoir_utilise
